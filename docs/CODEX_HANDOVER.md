@@ -93,15 +93,14 @@ M1-btc-master-data-packet-hub/
 
 ---
 
-## 4. Known Scope Boundaries & Remediation Status (Updated 2026-12-25 UTC / SGT)
+## 4. Known Scope Boundaries & Remediation Status (Updated 2026-12-27 UTC / SGT)
 
-- **Contract Scale:** Expanded to **339 indexed metrics** (spot-relative multi-timeframe S/R zones, 24H/7D/30D volume profiles, depth-coverage guards, optional `derivs.cryptokeyhole.btc_model`).
-- **OKX Full Depth (`derivs.py`):** Switched from `/api/v5/market/books?instId=BTC-USDT&sz=400` to `/api/v5/market/books-full?instId=BTC-USDT&sz=5000`, verified live at `32 OK / 0 missing / 0 conflict` across `±0.5%`, `±1%`, and `±2%`.
-- **Spoke Health Rollup (`normalize.py`, `master_packet_v1.schema.json`):** Added `collection_status` (`OK|DEGRADED|OFFLINE`) and `completeness_status` (`COMPLETE|INCOMPLETE`) on `spokes.<name>`. Required metric gaps now downgrade `spokes.<name>.status` to `DEGRADED`; explicitly optional metrics (`derivs.cryptokeyhole.btc_model`, disabled `derivs.hyperliquid.*`) remain exempt.
-- **CryptoKeyhole Diagnostics (`keyhole.py`):** Preserves backward-compatible `reason="invalid_model"` and adds machine-readable `reason_detail` (`dup_key`, `dup_price`, `bad_usd`, `pct_out_of_range`, `side_mismatch`, `distance_mismatch`, `aggregate_mismatch`, `bad_reference`, `timestamp_mismatch`, `schema_mismatch`). First live check identified `reason_detail="aggregate_mismatch"`. CryptoKeyhole remains an optional, best-effort, on-demand 15-minute expiry model.
-- **Scheduling (`.github/workflows/build.yml`):** GitHub Actions `cron: "41 * * * *"` is best-effort (observed 7/38 hourly slots triggered over 38h 20m; job runtime 51–71s). Use an external scheduler triggering `workflow_dispatch` with a fine-grained PAT scoped strictly to `actions: write` on this repo for reliable hourly cadence.
-- **Phase 3 Historical Queries (`get_history`):** Still future work beyond point-in-time `master_packet_v1.json` snapshots.
-- **Remote Packet Support in MCP (Optional):** `PacketService` reads a local `master_packet_v1.json` file; optional remote HTTPS cache/sync remains future work.
+- **Contract Scale:** Expanded to **403 indexed metrics** (spot-relative multi-timeframe S/R zones, 24H/7D/30D volume profiles, depth-coverage guards, intraday `1m` engine/CCAM/EAC, optional CryptoKeyhole liquidation bundle + 10 US Spot BTC ETF metrics).
+- **CryptoKeyhole US Spot BTC ETFs (`src/btc_packet_hub/collectors/etf.py`):** 10 free, keyless, CC BY 4.0 metrics under `flows.cryptokeyhole.btc_etf_*` (total holdings BTC, total AUM USD, 1d BTC/USD net flow, 5d/20d/cumulative USD net flow, signed streak, `ESTIMATED` partial open day, top 8 funds). Exempt from required hub `gaps`.
+- **CryptoKeyhole Liquidation Bundle (`src/btc_packet_hub/keyhole.py`):** Now collects `derivs.cryptokeyhole.btc_model`, `derivs.cryptokeyhole.btc_liq_summary` (totals, ratio, nearest/largest each side, `reported_events_24h`, `timeframe_scope: "current_oi_identical_across_24h_3d_7d_30d"`), and `derivs.cryptokeyhole.btc_model_accuracy_30d` (free trailing 30d calibration from `/api/v1/liquidation-levels?asset=BTC`). Verified empirically that `near`/`far`/`big`/`tot`/`cum`/`odds` are identical across `24h`/`3d`/`7d`/`30d` views (`90d`/`1y` and multi-day realized liquidation series require Plus). Fail-closed propagation keeps `btc_liq_summary` `value=None` whenever `btc_model` is `CONFLICT`/`STALE`/`MISSING`.
+- **OKX Full Depth (`derivs.py`):** Switched to `/api/v5/market/books-full?instId=BTC-USDT&sz=5000`, verified live across `±0.5%`, `±1%`, and `±2%`.
+- **Spoke Health Rollup (`normalize.py`, `master_packet_v1.schema.json`):** `collection_status` (`OK|DEGRADED|OFFLINE`) and `completeness_status` (`COMPLETE|INCOMPLETE`) on `spokes.<name>`. Required metric gaps downgrade `spokes.<name>.status` to `DEGRADED`; explicitly optional metrics (`source` starting with `cryptokeyhole:`, disabled `derivs.hyperliquid.*`) remain exempt.
+- **Scheduling (`.github/workflows/build.yml`):** GitHub Actions `cron: "41 * * * *"` is best-effort (~4–6 runs/day observed). Manual `workflow_dispatch` is always available for on-demand refreshes. Ready-to-deploy (unactivated) Cloudflare Worker lives in `scheduler/cloudflare-worker/`.
 
 ### Advanced S/R phase 1
 

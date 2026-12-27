@@ -81,8 +81,13 @@ def test_live_entry_with_recorded_read(monkeypatch, tmp_path, capsys):
         return real(binance_raw={}, spot_venues_raw={}, okx_raw={}, deribit_raw={},
                     network_raw={}, onchain_macro_raw={}, news_raw={}, **kw)
     monkeypatch.setattr(normalize, "build_master_packet", isolated)
-    original = ck.collect
-    monkeypatch.setattr(ck, "collect", lambda prior: original(prior, reader=html, clock=lambda:T+age))
+    original = ck.collect_bundle
+    monkeypatch.setattr(
+        ck,
+        "collect_bundle",
+        lambda prior: original(prior, reader=html, levels_reader=lambda: "{}", clock=lambda: T + age),
+    )
+    monkeypatch.setattr(normalize.etf, "collect_cryptokeyhole_etf", lambda *_a, **_kw: {})
     for age in (60, 180, 901):
         packet = normalize.fetch_and_build(existing_out_path=path, now_ts=T+60)
         assert packet["pack_no"] == (2 if age == 901 else 1)

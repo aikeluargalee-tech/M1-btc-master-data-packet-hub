@@ -1,6 +1,6 @@
 # AGENTS.md — M1: BTC Master Data Packet Hub & MCP
 
-This repository (`M1-btc-master-data-packet-hub`) is **M1: BTC Master Data Packet Hub & MCP** — a standalone, zero-API-key, pure Python 3 standard-library BTC telemetry collector, normalizer (`master_packet_v1`, 339 indexed metrics as of Pack #21+), static GitHub Pages viewer (`index.html`), and Phase 2 read-only `stdio` MCP facade.
+This repository (`M1-btc-master-data-packet-hub`) is **M1: BTC Master Data Packet Hub & MCP** — a standalone, zero-API-key, pure Python 3 standard-library BTC telemetry collector, normalizer (`master_packet_v1`, 403 indexed metrics as of Pack #31+), static GitHub Pages viewer (`index.html`), and Phase 2 read-only `stdio` MCP facade.
 
 Full architecture and history live in `docs/PAPER.md`, `docs/CODEX_HANDOVER.md`, `docs/ZONES.md`, `docs/LEVELS.md`, `docs/INTERACTIONS.md`, and `docs/CONFLUENCE.md`.
 
@@ -26,7 +26,8 @@ Full architecture and history live in `docs/PAPER.md`, `docs/CODEX_HANDOVER.md`,
 7. **Security, Closed-Bar, & Optional Model Discipline:**
    - All external HTTP requests pass `validate_public_https_url` (`fetcher.py`).
    - Closed-bar indicators discard unclosed candles (`close_ts > int(now_ts)`).
-   - `src/btc_packet_hub/keyhole.py` (`derivs.cryptokeyhole.btc_model`) is an **optional, best-effort, on-demand 15-minute expiry** BTC perpetual OI model. On parse/validation failure, emit `reason="invalid_model"` plus machine-readable `reason_detail` (`dup_key`, `dup_price`, `bad_usd`, `pct_out_of_range`, `side_mismatch`, `distance_mismatch`, `aggregate_mismatch`, `bad_reference`, `timestamp_mismatch`, `schema_mismatch`) and never commit raw rejected payloads to git.
+   - `src/btc_packet_hub/keyhole.py` (`derivs.cryptokeyhole.btc_model`, `derivs.cryptokeyhole.btc_liq_summary`, `derivs.cryptokeyhole.btc_model_accuracy_30d`) is an **optional, best-effort, on-demand 15-minute expiry** BTC perpetual OI model (CC BY 4.0). Verified empirically: CryptoKeyhole `near`/`far`/`big`/`tot`/`cum`/`odds` are **identical** across `24h`/`3d`/`7d`/`30d` (never duplicate them as fake 7D/30D levels); `90d`/`1y` and multi-day realized liquidation series require Plus. On parse/validation failure, emit `reason="invalid_model"` plus machine-readable `reason_detail` (`dup_key`, `dup_price`, `bad_usd`, `pct_out_of_range`, `side_mismatch`, `distance_mismatch`, `aggregate_mismatch`, `bad_reference`, `timestamp_mismatch`, `schema_mismatch`) and never commit raw rejected payloads to git.
+   - `src/btc_packet_hub/collectors/etf.py` (`flows.cryptokeyhole.btc_etf_*`, 10 metrics) collects free, keyless, CC BY 4.0 US spot BTC ETF daily holdings, AUM, 1d/5d/20d/cum flows, signed streak, provisional open day (`ESTIMATED`), and top 8 funds from `/api/v1/etfs/*`. All optional CryptoKeyhole metrics (`source` starting with `cryptokeyhole:`) are exempt from required hub `gaps`.
 8. **Scheduling Note (`.github/workflows/build.yml`):**
    - GitHub Actions `cron: "41 * * * *"` is **best-effort** (observed 7/38 hourly slots triggered over 38h 20m). Production hourly cadence should invoke `workflow_dispatch` via an external scheduler with a fine-grained PAT scoped strictly to `actions: write` on this repo.
 

@@ -110,7 +110,15 @@ for (const [label, offsetH] of [["fresh", 0.1], ["stale_6h", 6.0]]) {{
         }}
       }}
       if (orig.status && orig.status !== "OK" && Array.isArray(orig.notes) && orig.notes.length) {{
-        if (!Array.isArray(comp.notes) || comp.notes.length !== orig.notes.length) nonOkNotesLost++;
+        if (!Array.isArray(comp.notes) || comp.notes.length !== orig.notes.length) {{
+          nonOkNotesLost++;
+        }} else {{
+          for (let i = 0; i < orig.notes.length; i++) {{
+            const cn = comp.notes[i];
+            const rn = (typeof cn === "string" && cn.startsWith("~") && L.note_text) ? L.note_text[cn] : cn;
+            if (rn !== orig.notes[i]) nonOkNotesLost++;
+          }}
+        }}
       }}
     }}
   }}

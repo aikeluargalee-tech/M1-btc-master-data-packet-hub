@@ -9,7 +9,7 @@ from typing import Any
 
 from btc_packet_hub import PACKET_NAME, SCHEMA_VERSION, intraday
 from . import keyhole
-from btc_packet_hub.collectors import derivs, network, news, onchain_macro, spot
+from btc_packet_hub.collectors import derivs, etf, network, news, onchain_macro, spot
 from btc_packet_hub.crosscheck import build_cross_checks
 from btc_packet_hub.envelope import check_bounds, count_statuses, make_metric
 from btc_packet_hub.fetcher import read_json_file, sha256_prefixed, write_json_atomic
@@ -61,6 +61,10 @@ def bounds_for_metric(key: str, env: dict[str, Any]) -> tuple[float | None, floa
         return (0.0, 100.0)
     if key.endswith(("opt_dvol", "opt_atm_iv")):
         return (0.0, 500.0)
+    if key.endswith(("btc_etf_total_holdings_btc",)):
+        return (0.0, 1e8)
+    if key.endswith(("btc_etf_total_aum_usd",)):
+        return (0.0, 1e14)
     if key.endswith(("hashrate_eh_s", "mempool_vsize_mb", "atr14_usd", "d1_volume_btc", "d1_volume_sma9_btc", "stablecoin_pegged_usd", "walcl_usd_b", "tga_usd_b", "rrp_usd_b", "difficulty_remaining_blocks", "avg_block_time_sec")) or unit in ("count", "contracts"):
         return (0.0, None)
     if key.endswith((".oi_usd", ".oi_btc", "miner_issuance_usd")) or ("l2_bid_" in key) or ("l2_ask_" in key):
@@ -135,10 +139,11 @@ def compute_content_hash(sections: dict[str, Any], spokes: dict[str, Any]) -> st
                 "scheduled_future_items": fut_clean,
             }
         elif isinstance(body, dict):
+            ck_keys = {keyhole.KEY, keyhole.SUMMARY_KEY, keyhole.ACCURACY_KEY}
             stripped_sections[sec_name] = {
                 k: {ek: ev for ek, ev in env.items() if ek not in (
                     ("age_h", "received_utc", "received_sgt", "snapshot_state")
-                    if k == keyhole.KEY else strip_keys)}
+                    if k in ck_keys else strip_keys)}
                 for k, env in sorted(body.items())
             }
     spoke_meta = {
@@ -169,6 +174,7 @@ def load_prior_meta(existing_path: Path | None) -> tuple[int, str | None, float 
 def build_master_packet(
     *,
     model_reader=None,
+    etf_reader=None,
     binance_raw: dict[str, Any] | None = None,
     spot_venues_raw: dict[str, Any] | None = None,
     okx_raw: dict[str, Any] | None = None,
@@ -230,7 +236,13 @@ def build_master_packet(
         notes=["Conditional exposure unavailable. No provider observation, reference price, "
                "levels, totals, proximity or 24h/1W/1M history. No collection enabled."])
     if model_reader is not None:
-        sections["derivs"][keyhole.KEY] = model_reader()
+        m_out = model_reader()
+        if isinstance(m_out, dict) and "status" in m_out:
+            sections["derivs"][keyhole.KEY] = m_out
+        elif isinstance(m_out, dict):
+            for mk, mv in m_out.items():
+                if isinstance(mv, dict):
+                    sections["derivs"][mk] = mv
 
     # Wave 2: Matched 15m/1h/4h/24h positioning summary (full OI endpoints, deterministic closed-bar ts)
     if "derivs.okx.oi_15m_delta_btc" in sections["derivs"]:
@@ -303,6 +315,10 @@ def build_master_packet(
             history_1m_out.update(intraday.build_history_1m_payload(bin_1m_out, okx_1m_out, ts, eac_events=eac_out))
     sections["onchain"].update(s_ocm["onchain"])
     sections["flows"].update(s_ocm["flows"])
+    if etf_reader is not None:
+        etf_out = etf_reader()
+        if isinstance(etf_out, dict):
+            sections["flows"].update(etf_out)
     sections["macro"].update(s_ocm["macro"])
     sections["network"].update(b_net)
     sections["news"] = news_sec
@@ -348,6 +364,8 @@ def build_master_packet(
                         and mkey in {"structure.binance.d1_fractal_upper_usd", "structure.binance.d1_fractal_lower_usd"}):
                     continue
                 if sec_name == "derivs" and mkey == keyhole.KEY and env["source"] == keyhole.SOURCE:
+                    continue
+                if str(env.get("source") or "").startswith("cryptokeyhole:"):
                     continue
                 if sec_name == "derivs" and disabled_heatmap(mkey, env):
                     continue
@@ -519,9 +537,11 @@ def fetch_and_build(
                 prior = json.loads(existing_out_path.read_text())["sections"]["derivs"].get(keyhole.KEY)
             except (OSError, ValueError, AttributeError, KeyError, TypeError):
                 pass
+        ts_now = float(now_ts) if now_ts is not None else dt.datetime.now(UTC).timestamp()
         pkt = build_master_packet(
-            model_reader=lambda: keyhole.collect(prior),
-            now_ts=now_ts,
+            model_reader=lambda: keyhole.collect_bundle(prior),
+            etf_reader=lambda: etf.collect_cryptokeyhole_etf(ts_now, cfg),
+            now_ts=ts_now,
             pack_no=pack_no if pack_no is not None else (prev_no + 1 if prev_no >= 1 else 1),
             prev_content_hash=prev_hash,
             prev_last_data_change_ts=prev_change_ts,

@@ -642,7 +642,7 @@
             "derivs.deribit.opt_atm_iv", "derivs.deribit.opt_put_call_oi_ratio", "derivs.deribit.opt_largest_expiry",
           ]],
           ["4. On-Chain (CoinMetrics Community)", secs.onchain, null],
-          ["5. Flows (DeFiLlama Stablecoins)", secs.flows, null],
+          ["5. Flows (DeFiLlama Stablecoins & CryptoKeyhole US Spot BTC ETFs)", secs.flows, null],
           ["6. Macro (Yahoo / Alternative.me / FRED CSV)", secs.macro, null],
           ["7. Bitcoin Network (mempool.space + blockstream.info)", secs.network, [
             "network.mempool.fee_fastest_sat_vb", "network.mempool.fee_hour_sat_vb", "network.mempool.mempool_tx_count",
@@ -963,11 +963,17 @@
         }
         const internFields = new Set(["source", "scope", "cadence", "epistemic_class", "unit", "as_of_utc", "as_of_sgt", "expires_utc", "expires_sgt"]);
         const freq = Object.fromEntries([...internFields].map((f) => [f, new Map()]));
+        const noteFreq = new Map();
         function countStrings(env) {
           if (!env || typeof env !== "object" || Array.isArray(env)) return;
           for (const f of internFields) {
             const v = env[f];
             if (typeof v === "string" && v) freq[f].set(v, (freq[f].get(v) || 0) + 1);
+          }
+          if (Array.isArray(env.notes)) {
+            for (const s of env.notes) {
+              if (typeof s === "string" && s.length > 10) noteFreq.set(s, (noteFreq.get(s) || 0) + 1);
+            }
           }
         }
         for (const [sn, body] of Object.entries((pkt && pkt.sections) || {})) {
@@ -992,6 +998,17 @@
           }
           if (n === 0) delete legend[f];
         }
+        const noteRev = new Map();
+        legend.note_text = {};
+        let nn = 0;
+        for (const [val, cnt] of noteFreq.entries()) {
+          if (cnt >= 2) {
+            const id = `~${(nn++).toString(36)}`;
+            noteRev.set(val, id);
+            legend.note_text[id] = val;
+          }
+        }
+        if (nn === 0) delete legend.note_text;
         function intern(field, val) {
           if (typeof val !== "string" || !val) return val;
           return revMap[field].has(val) ? revMap[field].get(val) : val;
@@ -1004,7 +1021,11 @@
             if (omitValue && k === "value") continue;
             if (k === "notes" && !keepNotes) continue;
             if (v === null && (k === "reason" || k === "reason_detail")) continue;
-            out[k] = internFields.has(k) ? intern(k, v) : v;
+            if (k === "notes" && Array.isArray(v)) {
+              out[k] = v.map((s) => (typeof s === "string" && noteRev.has(s) ? noteRev.get(s) : s));
+            } else {
+              out[k] = internFields.has(k) ? intern(k, v) : v;
+            }
           }
           if (omitValue) {
             const count = Array.isArray(env.value) ? env.value.length : (env.value && typeof env.value === "object" ? Object.keys(env.value).length : 0);
@@ -1043,7 +1064,7 @@
           }
         }
         compact.meta_legend = {
-          note: "Lossless legend: values starting with '~' in source/scope/cadence/epistemic_class/unit/as_of_utc/as_of_sgt/expires_utc/expires_sgt resolve here.",
+          note: "Strings starting with '~' resolve in matching legend map; notes resolve in note_text.",
           ...legend,
         };
         compact.compact_llm_mode = {
@@ -1053,7 +1074,7 @@
           omitted_count: omitted.length,
           omitted_keys: omitted,
           canonical_feed_url: "./data/master_packet_v1.json",
-          note: "Incomplete minified LLM-safe derivative. Losslessly deduplicates repeated metadata & ISO timestamps via meta_legend; preserves observation timestamps (UTC/SGT) and critical notes (non-OK, ESTIMATED, funding/forecast/model) even on omitted values. Omits raw VP bins, verbose S/R event logs, raw zone points/bounds/previous, confluence sources/traces, metrics_index, and routine notes.",
+          note: "Incomplete minified derivative. Repeated metadata/timestamps/notes interned in meta_legend. Raw VP bins, S/R logs/traces/points/bounds, metrics_index, and routine notes omitted.",
         };
         return JSON.stringify(compact);
       }
