@@ -6,7 +6,7 @@
 **Live Viewer:** `https://aikeluargalee-tech.github.io/M1-btc-master-data-packet-hub/`  
 **Live JSON Feed:** `https://aikeluargalee-tech.github.io/M1-btc-master-data-packet-hub/data/master_packet_v1.json`  
 **Live JSON Schema:** `https://aikeluargalee-tech.github.io/M1-btc-master-data-packet-hub/schema/master_packet_v1.schema.json`  
-**Reference Cloud Snapshot:** `Pack #40` (`7d22e29`, `2026-12-28 02:31:13 UTC` / `2026-12-28 10:31:13 SGT`, `414` indexed metrics, Footprint-free M1.1)  
+**Reference Cloud Snapshot:** `Pack #41` (`eb1ee82`, `2026-12-28 03:15:46 UTC` / `2026-12-28 11:15:46 SGT`, `414` indexed metrics, `hub_status = "OK"`, Footprint-free)  
 **Date:** 2026-12-28 UTC / 2026-12-28 SGT (UTC+8)  
 **Author:** Aikeluargalee  
 
@@ -77,29 +77,29 @@ M1 decouples automated collection, canonical validation, human copy-ready inspec
 
 ## 3. Complete 8-Section & Collector Inventory (414 Indexed Metrics)
 
-Verified against cloud `Pack #40` (`7d22e29`, `2026-12-28 02:31:13 UTC` / `2026-12-28 10:31:13 SGT`, `content_hash = sha256:afa2017714237f434d75fde22c33b9da0b5704507cb753a2ae074344ef280a57`, `hub_status = "DEGRADED"`, `operating_state = "NORMAL"`):
+Verified against cloud `Pack #41` (`eb1ee82`, `2026-12-28 03:15:46 UTC` / `2026-12-28 11:15:46 SGT`, `content_hash = sha256:11fe73f463833d5d82a00f8f770c1e36b0d433405beff9ffa0362d9418b7da21`, `hub_status = "OK"`, `operating_state = "NORMAL"`):
 
 ### 3.1 Seven Core Spokes
 
-| Spoke Key | Upstream Primary Source(s) | Verified `Pack #40` Counts | Core Telemetry Scope |
+| Spoke Key | Upstream Primary Source(s) | Verified `Pack #41` Counts | Core Telemetry Scope |
 | :--- | :--- | :---: | :--- |
-| `binance_spot` | `data-api.binance.vision` | `255 OK` | Closed `1m`/`15m`/`1h`/`4h`/`1d`/`1w` OHLCV, SMA/EMA, Wilder RSI/ATR/ADX, `1D`/`1W` MACD & regular divergences, 30d realized vol, rolling VWAP, Spot CVD (`15m`–`30d`), rolling 24H summary, `interval_delta_24h`, L2 depth bands (`±0.5%`/`±1%`/`±2%`), spot-relative 5-TF S/R zones + `body_cross` interactions, 24H/7D/30D volume profiles, anchored profiles & confluence, closed `1m` engine, CCAM (`1h`/`4h`/`1d`), EAC, **plus 11 neutral M1.1 metrics**: `h4_atr14_pct`, `h4_atr14_pctl_120b`, `m15_atr14_usd`, `best_bid_usd`, `best_ask_usd`, `spread_usd`, `spread_bps`, `m15_delta_zscore_20b`, `m15_body_to_atr_ratio`, `usdc_usdt_price`, `usdt_peg_deviation_bps` (zero Footprint keys). |
+| `binance_spot` | `data-api.binance.vision` | `255 OK` | Closed `1m`/`15m`/`1h`/`4h`/`1d`/`1w` OHLCV, SMA/EMA, Wilder RSI/ATR/ADX, `1D`/`1W` MACD & regular divergences, 30d realized vol, rolling VWAP, Spot CVD (`15m`–`30d`), rolling 24H summary, `interval_delta_24h`, L2 depth bands (`±0.5%`/`±1%`/`±2%`), spot-relative 5-TF S/R zones + `body_cross` interactions, 24H/7D/30D volume profiles, anchored profiles & confluence, closed `1m` engine, CCAM (`1h`/`4h`/`1d`), EAC, **plus 11 neutral M1 metrics**: `h4_atr14_pct`, `h4_atr14_pctl_120b`, `m15_atr14_usd`, `best_bid_usd`, `best_ask_usd`, `spread_usd`, `spread_bps`, `m15_delta_zscore_20b`, `m15_body_to_atr_ratio`, `usdc_usdt_price`, `usdt_peg_deviation_bps` (zero Footprint keys). |
 | `okx_market` | OKX Public v5 REST API | `42 OK` | `BTC-USDT` spot + full L2 depth via `/api/v5/market/books-full?instId=BTC-USDT&sz=5000` (`±0.5%`/`±1%`/`±2%` complete), `BTC-USDT-SWAP` ticker, OI + `5m`/`1h`/`4h`/`24h` deltas, funding + percentile, Perp CVD (`5m`–`30d`), L/S account ratio, matched positioning summary (`15m`/`1h`/`4h`/`24h`), and closed `1m` swap bars (`trades: null`, never fabricated `0`). |
 | `deribit_options` | Deribit Public v2 JSON-RPC | `24 OK` | `BTC-PERPETUAL` ticker/funding, DVOL 1D index + 1y percentile + IV-RV spread, ~25-delta Black-Scholes wing skew (`opt_25d_wing_skew_vol_pts` / detail), per-expiry options summary, aggregate put/call OI & ratio, ATM IV, max pain, largest expiry. |
 | `spot_venues` | Coinbase Exchange & Kraken Public APIs | `11 OK` | Coinbase `BTC-USD` ticker + 24h rolling 1h-candle premium vs Binance, Kraken `XBTUSD` spot ticker, and Coinbase/Kraken USDT/USD peg stability canary (`spot_flow.stable_peg.usdt_status`). |
 | `bitcoin_network` | `mempool.space` & `blockstream.info` | `19 OK` | Fee estimates, mempool tx/vbyte backlog, difficulty adjustment progress, network hashrate, and Blockstream tip height/hash dual canary. |
-| `onchain_macro` | CoinMetrics Community, DeFiLlama, Alternative.me, Yahoo Finance, FRED CSV | `31 OK / 6 STALE / 5 MISSING` | CoinMetrics MVRV, derived realized price, active addresses, daily issuance *(intermittent upstream API gaps fail closed as `MISSING`)*; DeFiLlama stablecoins; Alternative.me numeric Fear & Greed only; Yahoo `DXY`/`US10Y`/`VIX`/`SPX`/`Gold` + 60d corr + 252d Z52; FRED public CSV (`DFII10`, `WALCL`, `WTREGEN`, `RRPONTSYD`, `BAMLH0A0HYM2`, `ECBDFR`, Fed target lower/upper, CPI MoM/YoY/prior YoY, PCE YoY, Core PCE YoY; weekend/holiday `tradfi_bday` lag surfaces transparently as `STALE`). |
+| `onchain_macro` | CoinMetrics Community, DeFiLlama, Alternative.me, Yahoo Finance, FRED CSV | `36 OK / 6 STALE` | CoinMetrics MVRV, derived realized price, active addresses, daily issuance *(intermittent upstream API gaps fail closed as `MISSING`)*; DeFiLlama stablecoins; Alternative.me numeric Fear & Greed only; Yahoo `DXY`/`US10Y`/`VIX`/`SPX`/`Gold` + 60d corr + 252d Z52; FRED public CSV (`DFII10`, `WALCL`, `WTREGEN`, `RRPONTSYD`, `BAMLH0A0HYM2`, `ECBDFR`, Fed target lower/upper, CPI MoM/YoY/prior YoY, PCE YoY, Core PCE YoY; weekend/holiday `tradfi_bday` lag surfaces transparently as `STALE`). |
 | `news_rss` | 6 Public RSS/Atom Feeds | `7 OK` (`25` recent, `6` future-scheduled) | `fed_press`, `sec_press`, `bitcoin_core`, `bitcoin_optech`, `cloudflare_status`, `coindesk_rss` parsed via stdlib XML; headlines marked `NOT_VERIFIED_BY_COLLECTOR` and separated from future-dated scheduled items. |
 
 ### 3.2 Optional CC BY 4.0 CryptoKeyhole Modules (Exempt from Required Hub Gaps)
 
 Both modules cite CryptoKeyhole under **CC BY 4.0** (`https://cryptokeyhole.com/terms/`, updated 22 Dec 2026) and fail closed without degrading required hub status:
 
-* **US Spot BTC ETF Collector (`src/btc_packet_hub/collectors/etf.py`, `2 OK / 8 STALE` in `Pack #40`):**
+* **US Spot BTC ETF Collector (`src/btc_packet_hub/collectors/etf.py`, `2 OK / 8 STALE` in `Pack #41`):**
   Emits `flows.cryptokeyhole.btc_etf_*` in `sections.flows` from `/api/v1/etfs/{latest,flows,funds}?asset=BTC`:
   `total_holdings_btc`, `total_aum_usd`, `net_flow_1d_btc`, `net_flow_1d_usd`, `net_flow_5d_usd`, `net_flow_20d_usd`, `net_flow_cum_usd`, signed `flow_streak_days`, `open_day_provisional` (`ESTIMATED`, partial fund reporting), and `top_funds` (top 8 funds by holdings BTC). Holiday/weekend gaps beyond `120h` (`tradfi_bday`) mark daily series `STALE` transparently without affecting required spoke health.
-* **Liquidation Bundle (`src/btc_packet_hub/keyhole.py`, `3/3 OK` in `Pack #40`):**
-  * `derivs.cryptokeyhole.btc_model`: current BTC perpetual OI model (`11` levels in `Pack #40`, ±15% around provider reference, 15-min expiry, quarantine & revision protection, machine-readable `reason_detail` codes on `invalid_model`).
+* **Liquidation Bundle (`src/btc_packet_hub/keyhole.py`, `3/3 OK` in `Pack #41`):**
+  * `derivs.cryptokeyhole.btc_model`: current BTC perpetual OI model (`11` levels in `Pack #41`, ±15% around provider reference, 15-min expiry, quarantine & revision protection, machine-readable `reason_detail` codes on `invalid_model`).
   * `derivs.cryptokeyhole.btc_liq_summary`: totals, short/long ratio, nearest & largest cluster per side, `reported_events_24h`, and explicit `timeframe_scope: "current_oi_identical_across_24h_3d_7d_30d"`. Fail-closed: returns `value=None` whenever `btc_model` is `CONFLICT`/`STALE`/`MISSING`.
   * `derivs.cryptokeyhole.btc_model_accuracy_30d`: trailing 30d realized vs estimated calibration from free keyless `/api/v1/liquidation-levels?asset=BTC`.
   * *Verified empirical timeframe truth:* Live comparison of CryptoKeyhole `24h`, `3d`, `7d`, and `30d` responses confirmed `near`, `far`, `big`, `tot`, `cum`, and `odds` are **100% identical** (`3d`/`7d`/`30d` only widen historical chart lookback). `90d`/`1y` and multi-day realized liquidation series require a paid Plus plan; M1 never fabricates duplicate `7D`/`30D` cluster keys.
@@ -114,7 +114,7 @@ Both modules cite CryptoKeyhole under **CC BY 4.0** (`https://cryptokeyhole.com/
 
 * **Closed-Bar Enforcement (`indicators.py`, `intraday.py`):** Candlestick parsers discard any in-flight candle where `close_ts > int(now_ts)`, preventing intra-bar repainting.
 * **Spot & Perp CVD Without Silent Blending:** Binance Spot CVD (`15m`–`30d`) and OKX `BTC-USDT-SWAP` Perp CVD (`5m`–`30d` via `taker-volume-contract?unit=0`) stay strictly separate.
-* **Companion Rolling `1m` Archive (`data/history_1m.json`):** Stores rolling 48h closed `1m` bars (`2,696` Binance + `1,796` OKX bars in `Pack #40`) plus `3` persisted `eac_events`, powering `3m`/`5m`/`15m` aggregation (`dropped_edge_partial` vs `dropped_internal_gap`), Close-Window Anomaly Monitor (**CCAM**: `1h`, `4h`, `1d`), and 60-minute Event-Anchored Clock (**EAC** → `operating_state: "OBSERVATORY_ONLY"` when unresolved events exist).
+* **Companion Rolling `1m` Archive (`data/history_1m.json`):** Stores rolling 48h closed `1m` bars (`2,696` Binance + `1,796` OKX bars in `Pack #41`) plus `3` persisted `eac_events`, powering `3m`/`5m`/`15m` aggregation (`dropped_edge_partial` vs `dropped_internal_gap`), Close-Window Anomaly Monitor (**CCAM**: `1h`, `4h`, `1d`), and 60-minute Event-Anchored Clock (**EAC** → `operating_state: "OBSERVATORY_ONLY"` when unresolved events exist).
 * **Technical & Macro Statistics:** Pure-Python `sma`, `ema`, `wilder_rsi`, `wilder_atr`, `wilder_adx`, MACD (`12/26/9`), regular divergences, `realized_vol_30d`, `rolling_vwap`, `absorption_proxies`, `percentile_rank`, `pearson_corr`, and `z_score_last`. See the deep-dive sections below and [LEVELS.md](LEVELS.md), [ZONES.md](ZONES.md), [INTERACTIONS.md](INTERACTIONS.md), and [CONFLUENCE.md](CONFLUENCE.md).
 
 ---
@@ -157,7 +157,7 @@ $$\text{CONFLICT} \;\longrightarrow\; \text{MISSING} \;\longrightarrow\; \text{S
 
 ### 6.3 Static Pages UI (`index.html`) & Copy Layer
 
-* **Three Copy Modes:** `Copy data packet` (curated Markdown summary), **`Copy Compact JSON (LLM)`** (minified `INCOMPLETE_COMPACT_DERIVATIVE` with lossless `meta_legend` + `note_text` interning, exact UTF-8 byte counter, `< 180,000 B` fresh / `< 205,000 B` stale 6h — `Pack #40` measures **`171,648 B` (`167.6 KiB`)** fresh / **`185,293 B` (`181.0 KiB`)** stale 6h after M1.1 updated `isBloatedStructureKey()` to omit `structure.binance.profile.*.history` and legacy `structure.binance.sr.(h1|d1).(pivot|crossed)_(high|low)` raw arrays from the compact derivative while preserving 100% in `master_packet_v1.json` & MCP), and `Copy JSON` (canonical full pretty JSON for scripts/files).
+* **Three Copy Modes:** `Copy data packet` (curated Markdown summary), **`Copy Compact JSON (LLM)`** (minified `INCOMPLETE_COMPACT_DERIVATIVE` with lossless `meta_legend` + `note_text` interning, exact UTF-8 byte counter, `< 180,000 B` fresh / `< 205,000 B` stale 6h — `Pack #41` measures **`171,269 B` (`167.3 KiB`)** fresh / **`184,999 B` (`180.7 KiB`)** stale 6h after M1 updated `isBloatedStructureKey()` to omit `structure.binance.profile.*.history` and legacy `structure.binance.sr.(h1|d1).(pivot|crossed)_(high|low)` raw arrays from the compact derivative while preserving 100% in `master_packet_v1.json` & MCP), and `Copy JSON` (canonical full pretty JSON for scripts/files).
 * **Auto-Refresh & Isolated Warnings:** Visible tabs auto-refresh every 5 minutes and on tab return without replacing newer packets with older ones. `#collection-health-host` (`COLLECTION DELAYED` when age > `2.0h`) and `#error-host` (HTTP/network/parse failures) persist independently.
 
 ### 6.4 Phase 2 Read-Only MCP Server (`mcp_server.py`)
@@ -170,8 +170,8 @@ $$\text{CONFLICT} \;\longrightarrow\; \text{MISSING} \;\longrightarrow\; \text{S
 
 ## 7. Verification Summary & Known Scope Boundaries
 
-* **Automated Test Suite (`tests/`):** **`172` pytest tests** covering collectors, M1.1 neutral metrics & zero-Footprint regression (`tests/test_m1_1_metrics.py`), ETF & liquidation bundles, multi-TF S/R zones/interactions/confluence, volume profiles/distribution/migration, intraday `1m`/CCAM/EAC, integrity/freshness parity, banner isolation, compact JSON UTF-8 & lossless legend round-trip, fail-closed isolation, security hardening, MCP service, neutrality lint, zero upstream project dependencies, JSON Schema Draft 2020-12, and pinned `UTC`/`SGT` formatting.
-* **Known Scope Boundaries (Current Release `v1.0.0` / M1.1):**
+* **Automated Test Suite (`tests/`):** **`172` pytest tests** covering collectors, the 11 added neutral metrics & zero-Footprint regression (`tests/test_m1_1_metrics.py`), ETF & liquidation bundles, multi-TF S/R zones/interactions/confluence, volume profiles/distribution/migration, intraday `1m`/CCAM/EAC, integrity/freshness parity, banner isolation, compact JSON UTF-8 & lossless legend round-trip, fail-closed isolation, security hardening, MCP service, neutrality lint, zero upstream project dependencies, JSON Schema Draft 2020-12, and pinned `UTC`/`SGT` formatting.
+* **Known Scope Boundaries (Current Release `v1.0.0`):**
   1. **REST Snapshot Backbone — Intentionally Footprint-Free (`M1` vs `M2`):** M1 captures slow hourly & snapshot context (`414` metrics: `5m`–`30d` CVD, L2 bands, `1m` OHLCV, volatility, top-of-book spread, and `USDC/USDT` peg). Real-time `1m / 5m / 15m / 30m / 1H` WebSocket `aggTrade` Footprint ladders and continuous DOM pulling/reloading are intentionally delegated to the dedicated sibling hub **`M2` (`M2-btc-footprint-hub`)**, keeping M1 clean, fast (`~1m21s` Actions runtime), and strictly hourly.
   2. **No Longitudinal Time-Series Query API (`get_history`):** Exposes point-in-time `master_packet_v1.json` snapshots plus 48h `data/history_1m.json` and Git commit history.
   3. **GitHub Actions Free Cron Cadence:** Built-in `schedule` runs best-effort (~4–6 runs/day, `4–7h` gaps observed); use manual `workflow_dispatch` for immediate fresh builds (or activate the optional Cloudflare Worker).
