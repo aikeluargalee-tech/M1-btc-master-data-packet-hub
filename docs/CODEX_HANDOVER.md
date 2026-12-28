@@ -93,9 +93,9 @@ M1-btc-master-data-packet-hub/
 
 ---
 
-## 4. Known Scope Boundaries & Remediation Status (Updated 2026-12-27 UTC / SGT)
+## 4. Known Scope Boundaries & Remediation Status (Updated 2026-12-28 UTC / SGT)
 
-- **Contract Scale:** Expanded to **403 indexed metrics** (spot-relative multi-timeframe S/R zones, 24H/7D/30D volume profiles, depth-coverage guards, intraday `1m` engine/CCAM/EAC, optional CryptoKeyhole liquidation bundle + 10 US Spot BTC ETF metrics).
+- **Contract Scale:** Expanded to **414 indexed metrics** (M1.1: +11 fast neutral volatility/spread/flow/peg metrics, Footprint cleanly separated to M2; spot-relative multi-timeframe S/R zones, 24H/7D/30D volume profiles, depth-coverage guards, intraday `1m` engine/CCAM/EAC, optional CryptoKeyhole liquidation bundle + 10 US Spot BTC ETF metrics).
 - **CryptoKeyhole US Spot BTC ETFs (`src/btc_packet_hub/collectors/etf.py`):** 10 free, keyless, CC BY 4.0 metrics under `flows.cryptokeyhole.btc_etf_*` (total holdings BTC, total AUM USD, 1d BTC/USD net flow, 5d/20d/cumulative USD net flow, signed streak, `ESTIMATED` partial open day, top 8 funds). Exempt from required hub `gaps`.
 - **CryptoKeyhole Liquidation Bundle (`src/btc_packet_hub/keyhole.py`):** Now collects `derivs.cryptokeyhole.btc_model`, `derivs.cryptokeyhole.btc_liq_summary` (totals, ratio, nearest/largest each side, `reported_events_24h`, `timeframe_scope: "current_oi_identical_across_24h_3d_7d_30d"`), and `derivs.cryptokeyhole.btc_model_accuracy_30d` (free trailing 30d calibration from `/api/v1/liquidation-levels?asset=BTC`). Verified empirically that `near`/`far`/`big`/`tot`/`cum`/`odds` are identical across `24h`/`3d`/`7d`/`30d` views (`90d`/`1y` and multi-day realized liquidation series require Plus). Fail-closed propagation keeps `btc_liq_summary` `value=None` whenever `btc_model` is `CONFLICT`/`STALE`/`MISSING`.
 - **OKX Full Depth (`derivs.py`):** Switched to `/api/v5/market/books-full?instId=BTC-USDT&sz=5000`, verified live across `±0.5%`, `±1%`, and `±2%`.
