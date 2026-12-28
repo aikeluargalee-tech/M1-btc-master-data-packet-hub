@@ -29,7 +29,7 @@ from btc_packet_hub.indicators import (
     wilder_atr_series,
     wilder_rsi,
 )
-from btc_packet_hub import footprint, intraday
+from btc_packet_hub import intraday
 from btc_packet_hub.levels import publish
 from btc_packet_hub.profiles import publish_profiles
 from btc_packet_hub.profile_links import publish_links as publish_profile_links
@@ -372,16 +372,6 @@ def collect_binance_spot(
         peg_bps = round(abs(peg_px - 1.0) * 10000.0, 2) if peg_px is not None else None
         put("spot_flow", "spot_flow.binance.usdc_usdt_price", round(peg_px, 6) if peg_px is not None else None, "USD", "ticker/price(USDCUSDT)", "OBSERVED", now_ts if peg_px is not None else None, "live_snapshot")
         put("spot_flow", "spot_flow.binance.usdt_peg_deviation_bps", peg_bps, "bps", "derived:ticker/price(USDCUSDT).dev_bps", "DERIVED", now_ts if peg_px is not None else None, "live_snapshot")
-
-    # Closed UTC 5m Spot Footprint (optional aggTrades capability — never degrades core spoke)
-    if raw_override is None:
-        fp_trades, fp_start, fp_end, fp_pages, fp_errs, fp_digests, fp_capped = footprint.fetch_closed_agg_trades(now_ts)
-        digests.extend(fp_digests)
-        footprint.publish_footprint(put, fp_trades, fp_start, fp_end, pages_used=fp_pages, capped=fp_capped, fetch_errors=fp_errs)
-    elif "agg_trades" in raw_override:
-        fp_end = (int(now_ts) // footprint.STEP) * footprint.STEP
-        fp_start = fp_end - footprint.DEFAULT_BARS * footprint.STEP
-        footprint.publish_footprint(put, raw_override.get("agg_trades"), fp_start, fp_end, pages_used=1, capped=False)
 
     # Wave 2: Closed 1m -> 3m/5m/15m intraday engine, crash evidence, CCAM (6/24/144m), EAC (60m)
     merged_bin_1m: list[list[Any]] = []

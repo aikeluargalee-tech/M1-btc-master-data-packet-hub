@@ -91,27 +91,10 @@ def make_primary_bundle(now_ts: float = NOW_TS) -> dict[str, Any]:
         '</channel></rss>'
     )
 
-    # Synthetic closed 5m aggTrades covering last 6 closed 5m bars (including 1 ask_dominant stack)
-    fp_end_s = (now_i // 300) * 300
-    fp_start_s = fp_end_s - 6 * 300
-    agg_trades = []
-    aid = 1000
-    for b_idx in range(6):
-        t0_ms = (fp_start_s + b_idx * 300 + 10) * 1000
-        for lvl in range(5):
-            px = 45100.0 + lvl * 10.0
-            agg_trades.append({"a": aid, "T": t0_ms + lvl * 1000, "p": str(px), "q": "0.10", "m": True})
-            aid += 1
-            agg_trades.append({"a": aid, "T": t0_ms + lvl * 1000 + 500, "p": str(px + 10.0), "q": "1.20" if b_idx == 5 and lvl >= 1 else "0.20", "m": False})
-            aid += 1
-    # Forming bar trade that MUST be excluded
-    agg_trades.append({"a": aid, "T": (fp_end_s + 5) * 1000, "p": "99999.0", "q": "50.0", "m": False})
-
     return {
         "binance_spot": {
             "ticker": {"symbol": "BTCUSDT", "price": "45200.00"},
             "usdc_usdt": {"symbol": "USDCUSDT", "price": "1.0002"},
-            "agg_trades": agg_trades,
             "k15m": k15m,
             "k1h": k1h,
             "k4h": k4h,

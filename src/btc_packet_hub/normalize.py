@@ -371,8 +371,6 @@ def build_master_packet(
                     continue
                 if sec_name == "derivs" and disabled_heatmap(mkey, env):
                     continue
-                if mkey.startswith("structure.binance.footprint.m5.") and env["status"] == "MISSING":
-                    continue
                 gaps.append(f"{mkey}:{env['status']}")
                 if spokes.get(sid, {}).get("required"):
                     required_gap_spokes[sid] = required_gap_spokes.get(sid, 0) + 1
