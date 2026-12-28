@@ -65,13 +65,15 @@ def bounds_for_metric(key: str, env: dict[str, Any]) -> tuple[float | None, floa
         return (0.0, 1e8)
     if key.endswith(("btc_etf_total_aum_usd",)):
         return (0.0, 1e14)
-    if key.endswith(("hashrate_eh_s", "mempool_vsize_mb", "atr14_usd", "d1_volume_btc", "d1_volume_sma9_btc", "stablecoin_pegged_usd", "walcl_usd_b", "tga_usd_b", "rrp_usd_b", "difficulty_remaining_blocks", "avg_block_time_sec")) or unit in ("count", "contracts"):
+    if key.endswith("usdc_usdt_price"):
+        return (0.5, 2.0)
+    if key.endswith(("hashrate_eh_s", "mempool_vsize_mb", "atr14_usd", "spread_usd", "spread_bps", "usdt_peg_deviation_bps", "m15_body_to_atr_ratio", "d1_volume_btc", "d1_volume_sma9_btc", "stablecoin_pegged_usd", "walcl_usd_b", "tga_usd_b", "rrp_usd_b", "difficulty_remaining_blocks", "avg_block_time_sec")) or unit in ("count", "contracts"):
         return (0.0, None)
     if key.endswith((".oi_usd", ".oi_btc", "miner_issuance_usd")) or ("l2_bid_" in key) or ("l2_ask_" in key):
         return (0.0, None)
     if unit == "USD":
         price_markers = (
-            "spot_usd", "price_usd", "close_usd", "sma", "ema", "vwap", "poc", "vah", "val",
+            "spot_usd", "price_usd", "close_usd", "best_bid_usd", "best_ask_usd", "sma", "ema", "vwap", "poc", "vah", "val",
             "support", "resistance", "fractal", "sweep_low", "recent_high", "realised_price", "gold_usd",
         )
         non_price = ("dist", "chg", "delta", "net", "premium", "change", "cvd")
@@ -368,6 +370,8 @@ def build_master_packet(
                 if str(env.get("source") or "").startswith("cryptokeyhole:"):
                     continue
                 if sec_name == "derivs" and disabled_heatmap(mkey, env):
+                    continue
+                if mkey.startswith("structure.binance.footprint.m5.") and env["status"] == "MISSING":
                     continue
                 gaps.append(f"{mkey}:{env['status']}")
                 if spokes.get(sid, {}).get("required"):

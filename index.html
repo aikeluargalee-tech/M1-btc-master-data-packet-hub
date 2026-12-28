@@ -946,11 +946,14 @@
         function isBloatedStructureKey(k) {
           return (
             k.endsWith(".bins") ||
+            k.endsWith(".history") ||
+            k.endsWith(".latest_ladder") ||
             k === "structure.binance.sr.zones.points" ||
             k === "structure.binance.sr.zones.bounds" ||
             k === "structure.binance.sr.zones.previous" ||
             k === "structure.binance.sr.confluence.sources" ||
             k.startsWith("structure.binance.sr.confluence.trace_") ||
+            /^structure\.binance\.sr\.(h1|d1)\.(pivot|crossed)_(high|low)$/.test(k) ||
             /^structure\.binance\.sr\.events\.(15m|1h|4h|1d|1w)\.(log|ended|current)$/.test(k)
           );
         }
@@ -1074,7 +1077,7 @@
           omitted_count: omitted.length,
           omitted_keys: omitted,
           canonical_feed_url: "./data/master_packet_v1.json",
-          note: "Incomplete minified derivative. Repeated metadata/timestamps/notes interned in meta_legend. Raw VP bins, S/R logs/traces/points/bounds, metrics_index, and routine notes omitted.",
+          note: "Incomplete minified derivative. Repeated metadata/timestamps/notes interned in meta_legend. Raw VP bins, VP histories, footprint ladders, S/R logs/traces/points/bounds, metrics_index, and routine notes omitted.",
         };
         return JSON.stringify(compact);
       }

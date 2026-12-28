@@ -84,17 +84,50 @@ def wilder_rsi(closes: Sequence[float], period: int = 14) -> float | None:
     return round(100.0 - (100.0 / (1.0 + rs)), 1)
 
 
-def wilder_atr(bars: Sequence[KlineBar], period: int = 14) -> float | None:
-    if len(bars) < period + 1:
-        return None
+def wilder_atr_series(bars: Sequence[KlineBar], period: int = 14) -> list[float]:
+    """Return full Wilder ATR series starting at index `period` (len = len(bars) - period)."""
+    if len(bars) < period + 1 or period <= 0:
+        return []
     trs: list[float] = []
     for i in range(1, len(bars)):
         hi, lo, prev_c = bars[i].high, bars[i].low, bars[i - 1].close
         trs.append(max(hi - lo, abs(hi - prev_c), abs(lo - prev_c)))
+    out: list[float] = []
     atr = sum(trs[:period]) / period
+    out.append(atr)
     for tr in trs[period:]:
         atr = (atr * (period - 1) + tr) / period
-    return round(atr, 2)
+        out.append(atr)
+    return out
+
+
+def delta_zscore_and_body_ratio(
+    bars: Sequence[KlineBar],
+    lookback: int = 20,
+    atr14: float | None = None,
+) -> tuple[float | None, float | None]:
+    """Return (delta_zscore, body_to_atr_ratio) for the latest closed bar."""
+    if not bars:
+        return None, None
+    last = bars[-1]
+    body_ratio: float | None = None
+    if atr14 is not None and atr14 > 0:
+        body_ratio = round(abs(last.close - last.open) / atr14, 3)
+    deltas = [2.0 * b.taker_buy_base - b.volume for b in bars[:-1]]
+    hist = deltas[-lookback:]
+    if len(hist) < 5:
+        return None, body_ratio
+    mean = sum(hist) / len(hist)
+    var = sum((x - mean) ** 2 for x in hist) / len(hist)
+    std = math.sqrt(var)
+    last_delta = 2.0 * last.taker_buy_base - last.volume
+    z = 0.0 if std <= 1e-9 else (last_delta - mean) / std
+    return round(z, 3), body_ratio
+
+
+def wilder_atr(bars: Sequence[KlineBar], period: int = 14) -> float | None:
+    series = wilder_atr_series(bars, period)
+    return round(series[-1], 2) if series else None
 
 
 def wilder_adx(bars: Sequence[KlineBar], period: int = 14) -> float | None:

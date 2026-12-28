@@ -10,10 +10,12 @@ from btc_packet_hub.indicators import (
     KlineBar,
     absorption_proxies,
     book_bands, publish_depth, contiguous,
+    delta_zscore_and_body_ratio,
     detect_divergences,
     ema,
     macd,
     parse_binance_klines,
+    percentile_rank,
     realized_vol_30d,
     rolling_vwap,
     rsi_series,
@@ -24,9 +26,10 @@ from btc_packet_hub.indicators import (
     synthesize_weekly_bars,
     wilder_adx,
     wilder_atr,
+    wilder_atr_series,
     wilder_rsi,
 )
-from btc_packet_hub import intraday
+from btc_packet_hub import footprint, intraday
 from btc_packet_hub.levels import publish
 from btc_packet_hub.profiles import publish_profiles
 from btc_packet_hub.profile_links import publish_links as publish_profile_links
@@ -61,6 +64,7 @@ def collect_binance_spot(
         "k4h": "https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=4h&limit=120",
         "k1d": "https://data-api.binance.vision/api/v3/klines?symbol=BTCUSDT&interval=1d&limit=400",
         "depth": "https://data-api.binance.vision/api/v3/depth?symbol=BTCUSDT&limit=5000",
+        "usdc_usdt": "https://data-api.binance.vision/api/v3/ticker/price?symbol=USDCUSDT",
     }
     if raw_override is not None:
         raw = raw_override
@@ -201,8 +205,19 @@ def collect_binance_spot(
     h4_ts = float(bars_4h[-1].close_ts + 1) if bars_4h else None
     h4_last = bars_4h[-1] if bars_4h else None
     h4_closes = [b.close for b in bars_4h]
+    h4_atr_ser = wilder_atr_series(bars_4h, 14)
+    h4_atr14 = round(h4_atr_ser[-1], 2) if h4_atr_ser else None
+    h4_atr_pct_ser = [
+        (a / bars_4h[14 + idx].close) * 100.0
+        for idx, a in enumerate(h4_atr_ser)
+        if bars_4h[14 + idx].close > 0
+    ]
+    h4_atr14_pct = round(h4_atr_pct_ser[-1], 3) if h4_atr_pct_ser else None
+    h4_atr14_pctl = percentile_rank(h4_atr_pct_ser[-120:], h4_atr_pct_ser[-1]) if len(h4_atr_pct_ser) >= 20 else None
     put("structure", "structure.binance.h4_close_usd", round(h4_last.close, 2) if h4_last else None, "USD", "klines(4h).close", "OBSERVED", h4_ts, "closed_4h", scope=st_scope)
-    put("structure", "structure.binance.h4_atr14_usd", wilder_atr(bars_4h, 14), "USD", "derived:klines(4h).atr14", "DERIVED", h4_ts, "closed_4h", scope=st_scope)
+    put("structure", "structure.binance.h4_atr14_usd", h4_atr14, "USD", "derived:klines(4h).atr14", "DERIVED", h4_ts, "closed_4h", scope=st_scope)
+    put("structure", "structure.binance.h4_atr14_pct", h4_atr14_pct, "pct", "derived:klines(4h).atr14_pct", "DERIVED", h4_ts, "closed_4h", scope=st_scope)
+    put("structure", "structure.binance.h4_atr14_pctl_120b", h4_atr14_pctl, "percentile_0_100", "derived:klines(4h).atr14_pctl_120b", "DERIVED", h4_ts, "closed_4h", scope=st_scope)
     put("structure", "structure.binance.h4_adx14", wilder_adx(bars_4h, 14), "index_0_100", "derived:klines(4h).adx14", "DERIVED", h4_ts, "closed_4h", scope=st_scope)
     put("structure", "structure.binance.h4_rsi14", wilder_rsi(h4_closes, 14), "index_0_100", "derived:klines(4h).rsi14", "DERIVED", h4_ts, "closed_4h", scope=st_scope)
     for n_bars, tag in ((20, "h4_range20"), (60, "h4_range60")):
@@ -310,7 +325,13 @@ def collect_binance_spot(
     put("spot_flow", "spot_flow.binance.last_1d_net_taker_btc", d1_net_taker, "BTC", "derived:klines(1d).net_taker", "DERIVED", d1_ts, "closed_1d")
     put("spot_flow", "spot_flow.binance.last_1d_taker_buy_ratio_pct", d1_tbr, "pct", "derived:klines(1d).taker_buy_ratio", "DERIVED", d1_ts, "closed_1d")
 
-    ab = absorption_proxies(contiguous(bars_15m,900,int(now_ts)//900*900), window=8)
+    m15_contig = contiguous(bars_15m, 900, int(now_ts)//900*900)
+    m15_atr14 = wilder_atr(m15_contig, 14)
+    put("structure", "structure.binance.m15_atr14_usd", m15_atr14, "USD", "derived:klines(15m).atr14", "DERIVED", m15_ts, "closed_15m", scope=st_scope)
+    ab = absorption_proxies(m15_contig, window=8)
+    m15_dz, m15_body_atr = delta_zscore_and_body_ratio(m15_contig, lookback=20, atr14=m15_atr14)
+    put("spot_flow", "spot_flow.binance.m15_delta_zscore_20b", m15_dz, "zscore", "derived:klines(15m).delta_zscore_20b", "DERIVED", m15_ts, "closed_15m", scope=st_scope)
+    put("spot_flow", "spot_flow.binance.m15_body_to_atr_ratio", m15_body_atr, "ratio", "derived:klines(15m).body_to_atr_ratio", "DERIVED", m15_ts, "closed_15m", scope=st_scope)
     put("spot_flow", "spot_flow.binance.spot_delta_15m_btc", ab["delta_15m_btc"], "BTC", "derived:klines(15m).delta_last", "DERIVED", m15_ts, "closed_15m")
     put("spot_flow", "spot_flow.binance.spot_delta_prev_15m_btc", ab["delta_prev_15m_btc"], "BTC", "derived:klines(15m).delta_prev", "DERIVED", m15_ts, "closed_15m")
     put("spot_flow", "spot_flow.binance.spot_cvd_slope_15m", ab["cvd_slope_15m"], "ratio", "derived:klines(15m).cvd_slope_8b", "DERIVED", m15_ts, "closed_15m")
@@ -324,6 +345,43 @@ def collect_binance_spot(
     bands = book_bands(depth.get("bids"), depth.get("asks"))
     depth_ts = now_ts if depth.get("bids") else None
     publish_depth(put, "binance", bands, depth_ts, "binance_btcusdt")
+
+    # Top-of-book execution friction (zero extra HTTP calls)
+    b_bids = depth.get("bids") if isinstance(depth.get("bids"), list) else []
+    b_asks = depth.get("asks") if isinstance(depth.get("asks"), list) else []
+    top_bid = num_or_none(b_bids[0][0]) if b_bids and isinstance(b_bids[0], (list, tuple)) and b_bids[0] else None
+    top_ask = num_or_none(b_asks[0][0]) if b_asks and isinstance(b_asks[0], (list, tuple)) and b_asks[0] else None
+    valid_tob = top_bid is not None and top_ask is not None and 0 < top_bid <= top_ask
+    if valid_tob:
+        spr_usd = round(top_ask - top_bid, 2)
+        mid_tob = (top_bid + top_ask) / 2.0
+        spr_bps = round((spr_usd / mid_tob) * 10000.0, 4) if mid_tob > 0 else None
+    else:
+        top_bid = top_ask = spr_usd = spr_bps = None
+    put("spot_flow", "spot_flow.binance.best_bid_usd", round(top_bid, 2) if top_bid is not None else None, "USD", "depth.bids[0]", "OBSERVED", depth_ts, "live_snapshot")
+    put("spot_flow", "spot_flow.binance.best_ask_usd", round(top_ask, 2) if top_ask is not None else None, "USD", "depth.asks[0]", "OBSERVED", depth_ts, "live_snapshot")
+    put("spot_flow", "spot_flow.binance.spread_usd", spr_usd, "USD", "derived:depth.spread_usd", "DERIVED", depth_ts, "live_snapshot")
+    put("spot_flow", "spot_flow.binance.spread_bps", spr_bps, "bps", "derived:depth.spread_bps", "DERIVED", depth_ts, "live_snapshot")
+
+    # Binance USDC/USDT stablecoin peg check (optional when absent in offline fixture)
+    if raw_override is None or "usdc_usdt" in raw_override:
+        peg_raw = raw.get("usdc_usdt") if isinstance(raw.get("usdc_usdt"), dict) else None
+        peg_px = num_or_none(peg_raw.get("price")) if peg_raw else None
+        if peg_px is not None and not (0.5 <= peg_px <= 2.0):
+            peg_px = None
+        peg_bps = round(abs(peg_px - 1.0) * 10000.0, 2) if peg_px is not None else None
+        put("spot_flow", "spot_flow.binance.usdc_usdt_price", round(peg_px, 6) if peg_px is not None else None, "USD", "ticker/price(USDCUSDT)", "OBSERVED", now_ts if peg_px is not None else None, "live_snapshot")
+        put("spot_flow", "spot_flow.binance.usdt_peg_deviation_bps", peg_bps, "bps", "derived:ticker/price(USDCUSDT).dev_bps", "DERIVED", now_ts if peg_px is not None else None, "live_snapshot")
+
+    # Closed UTC 5m Spot Footprint (optional aggTrades capability — never degrades core spoke)
+    if raw_override is None:
+        fp_trades, fp_start, fp_end, fp_pages, fp_errs, fp_digests, fp_capped = footprint.fetch_closed_agg_trades(now_ts)
+        digests.extend(fp_digests)
+        footprint.publish_footprint(put, fp_trades, fp_start, fp_end, pages_used=fp_pages, capped=fp_capped, fetch_errors=fp_errs)
+    elif "agg_trades" in raw_override:
+        fp_end = (int(now_ts) // footprint.STEP) * footprint.STEP
+        fp_start = fp_end - footprint.DEFAULT_BARS * footprint.STEP
+        footprint.publish_footprint(put, raw_override.get("agg_trades"), fp_start, fp_end, pages_used=1, capped=False)
 
     # Wave 2: Closed 1m -> 3m/5m/15m intraday engine, crash evidence, CCAM (6/24/144m), EAC (60m)
     merged_bin_1m: list[list[Any]] = []
