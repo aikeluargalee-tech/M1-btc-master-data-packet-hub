@@ -135,6 +135,10 @@
         <span id="pack-pill" class="pill mono">Pack #—</span>
         <span id="hub-pill" class="pill">LOADING</span>
         <span id="complete-pill" class="pill">complete: —</span>
+        <span class="copy-wrap" id="rebuild-live-wrap" hidden>
+          <button type="button" class="copy-btn" id="rebuild-live-btn">Rebuild Live Now</button>
+          <span class="copy-tip" id="rebuild-live-tip" role="status" aria-live="polite"></span>
+        </span>
         <span class="copy-wrap">
           <button type="button" class="copy-btn" id="copy-packet-btn" disabled>Copy data packet</button>
           <span class="copy-tip" id="copy-packet-tip" role="status" aria-live="polite"></span>
@@ -1144,7 +1148,51 @@
         if (lastPacket) render(lastPacket);
         refreshPacket();
       });
+      // Progressive enhancement: only activates on the loopback local portal.
+      async function initLocalPortal() {
+        if (typeof location === "undefined") return;
+        const host = String(location.hostname || "").toLowerCase();
+        if (host !== "127.0.0.1" && host !== "localhost" && host !== "[::1]") return;
+        const wrap = document.getElementById("rebuild-live-wrap");
+        const btn = document.getElementById("rebuild-live-btn");
+        if (!wrap || !btn) return;
+        try {
+          const resp = await fetch("./api/portal/status", { cache: "no-store" });
+          if (!resp.ok) return;
+          const info = await resp.json();
+          if (!info || info.portal !== true || !info.token) return;
+          const portalToken = info.token;
+          wrap.hidden = false;
+          btn.addEventListener("click", async () => {
+            btn.disabled = true;
+            btn.textContent = "Rebuilding...";
+            try {
+              const r = await fetch("./api/rebuild", {
+                method: "POST",
+                headers: { "X-Portal-Token": portalToken },
+              });
+              const data = await r.json().catch(() => ({}));
+              if (r.ok && data && data.ok) {
+                await refreshPacket();
+                btn.disabled = false;
+                reportCopyStatus(btn, "Rebuild Live Now", true, `Rebuilt Pack #${data.pack_no} (${data.elapsed_s}s)`);
+              } else {
+                btn.disabled = false;
+                const msg = (data && (data.error || data.detail)) || `HTTP ${r.status}`;
+                reportCopyStatus(btn, "Rebuild Live Now", false, `Rebuild failed: ${msg}`);
+              }
+            } catch (err) {
+              btn.disabled = false;
+              reportCopyStatus(btn, "Rebuild Live Now", false, `Rebuild error: ${err.message}`);
+            }
+          });
+        } catch {
+          // Not running under portal.py (e.g., plain http.server or GitHub Pages).
+        }
+      }
+
       setInterval(checkViewer, 60000);
+      initLocalPortal();
       refreshPacket();
     })();
   </script>

@@ -107,6 +107,13 @@ def main(argv: list[str] | None = None) -> int:
     p_get.add_argument("path")
     p_get.add_argument("key")
 
+    p_portal = sub.add_parser("portal", help="Run loopback-only local portal with Rebuild Live Now button")
+    p_portal.add_argument("--host", default="127.0.0.1")
+    p_portal.add_argument("--port", type=int, default=8788)
+    p_portal.add_argument("--out", default="data/master_packet_v1.json")
+    p_portal.add_argument("--root", default=".")
+    p_portal.add_argument("--no-open", action="store_true")
+
     args = parser.parse_args(argv)
 
     if args.cmd == "build":
@@ -182,6 +189,16 @@ def main(argv: list[str] | None = None) -> int:
         svc = PacketService(Path(args.path), allow_dir=Path(args.path).resolve().parent)
         print(json.dumps(svc.get_metric(args.key), indent=2))
         return 0
+
+    if args.cmd == "portal":
+        from btc_packet_hub.portal import run_portal
+        return run_portal(
+            root_dir=Path(args.root),
+            out_path=Path(args.out),
+            host=args.host,
+            port=args.port,
+            open_browser=not args.no_open,
+        )
 
     return 1
 
