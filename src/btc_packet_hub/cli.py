@@ -109,7 +109,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_portal = sub.add_parser("portal", help="Run loopback-only local portal with Rebuild Live Now button")
     p_portal.add_argument("--host", default="127.0.0.1")
-    p_portal.add_argument("--port", type=int, default=8795)
+    p_portal.add_argument("--port", type=int, default=8901)
     p_portal.add_argument("--out", default="data/master_packet_v1.json")
     p_portal.add_argument("--root", default=".")
     p_portal.add_argument("--no-open", action="store_true")

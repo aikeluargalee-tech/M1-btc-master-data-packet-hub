@@ -266,7 +266,7 @@ def create_portal_server(
     root_dir: Path,
     out_path: Path | None = None,
     host: str = "127.0.0.1",
-    port: int = 8795,
+    port: int = 8901,
     builder: Callable[[Path], dict[str, Any]] | None = None,
 ) -> ThreadingHTTPServer:
     safe_host = _validate_loopback_host(host)
@@ -282,7 +282,7 @@ def run_portal(
     root_dir: Path,
     out_path: Path | None = None,
     host: str = "127.0.0.1",
-    port: int = 8795,
+    port: int = 8901,
     open_browser: bool = True,
 ) -> int:
     httpd = create_portal_server(root_dir=root_dir, out_path=out_path, host=host, port=port)
