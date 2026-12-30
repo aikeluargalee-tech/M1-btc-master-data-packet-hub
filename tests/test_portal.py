@@ -63,6 +63,17 @@ def test_portal_rejects_non_loopback_host(tmp_path: Path) -> None:
         create_portal_server(root_dir=root, out_path=out_path, host="0.0.0.0", port=0)
 
 
+def test_portal_rejects_port_collision(tmp_path: Path) -> None:
+    root, out_path = _seed_root(tmp_path)
+    first = create_portal_server(root_dir=root, out_path=out_path, host="127.0.0.1", port=0)
+    try:
+        used_port = first.server_address[1]
+        with pytest.raises(OSError):
+            create_portal_server(root_dir=root, out_path=out_path, host="127.0.0.1", port=used_port)
+    finally:
+        first.server_close()
+
+
 def test_portal_static_routes_and_security(tmp_path: Path) -> None:
     root, out_path = _seed_root(tmp_path)
     httpd, _, base = _start(root, out_path)

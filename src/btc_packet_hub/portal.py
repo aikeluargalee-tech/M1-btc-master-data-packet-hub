@@ -14,6 +14,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import secrets
+import socket
 import threading
 import time
 import urllib.parse
@@ -251,18 +252,27 @@ def _make_handler(state: PortalState) -> type[BaseHTTPRequestHandler]:
     return PortalHandler
 
 
+class _LoopbackHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = False
+
+    def server_bind(self) -> None:
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 def create_portal_server(
     *,
     root_dir: Path,
     out_path: Path | None = None,
     host: str = "127.0.0.1",
-    port: int = 8788,
+    port: int = 8795,
     builder: Callable[[Path], dict[str, Any]] | None = None,
 ) -> ThreadingHTTPServer:
     safe_host = _validate_loopback_host(host)
     state = PortalState(root_dir=root_dir, out_path=out_path, builder=builder)
     handler = _make_handler(state)
-    httpd = ThreadingHTTPServer((safe_host, int(port)), handler)
+    httpd = _LoopbackHTTPServer((safe_host, int(port)), handler)
     httpd.portal_state = state  # type: ignore[attr-defined]
     return httpd
 
@@ -272,7 +282,7 @@ def run_portal(
     root_dir: Path,
     out_path: Path | None = None,
     host: str = "127.0.0.1",
-    port: int = 8788,
+    port: int = 8795,
     open_browser: bool = True,
 ) -> int:
     httpd = create_portal_server(root_dir=root_dir, out_path=out_path, host=host, port=port)

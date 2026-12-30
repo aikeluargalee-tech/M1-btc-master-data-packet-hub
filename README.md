@@ -29,7 +29,7 @@ python -m btc_packet_hub build --out data/master_packet_v1.json
 python -m btc_packet_hub validate data/master_packet_v1.json
 python -m btc_packet_hub health data/master_packet_v1.json
 python -m btc_packet_hub get-metric data/master_packet_v1.json spot_flow.binance.spot_cvd_1h_btc
-python -m btc_packet_hub portal --port 8788   # local portal at http://127.0.0.1:8788/ (or launch_m1_portal.bat)
+python -m btc_packet_hub portal --port 8795   # local portal at http://127.0.0.1:8795/ (or launch_m1_portal.bat)
 pytest
 ```
 

@@ -24,7 +24,7 @@ Keep this file handy as a quick, plain-English checklist of how to operate M1 da
 ## 2. How to Refresh Data Anytime
 
 - **No laptop or VPS is needed** — GitHub Actions builds and publishes M1 automatically.
-- **Local Portal (optional):** Double-click `launch_m1_portal.bat` (or run `PYTHONPATH=src python -m btc_packet_hub portal --port 8788`) to open `http://127.0.0.1:8788/` with a one-click **Rebuild Live Now** button (pure Python stdlib, loopback-only; button stays hidden on GitHub Pages).
+- **Local Portal (optional):** Double-click `launch_m1_portal.bat` (or run `PYTHONPATH=src python -m btc_packet_hub portal --port 8795`) to open `http://127.0.0.1:8795/` with a one-click **Rebuild Live Now** button (pure Python stdlib, loopback-only; button stays hidden on GitHub Pages).
 - **Important reality of GitHub's free cron:** `build.yml` requests `:41 UTC` (`:41 SGT`) hourly, but GitHub skips triggers under load and only fires ~**4–6 times per day** (observed `4–7h` gaps).
 - **Whenever you want fresh data before an analysis:**
   1. Open `actions/workflows/build.yml`.
