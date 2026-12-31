@@ -65,7 +65,7 @@ def bounds_for_metric(key: str, env: dict[str, Any]) -> tuple[float | None, floa
         return (0.0, 1e8)
     if key.endswith(("btc_etf_total_aum_usd",)):
         return (0.0, 1e14)
-    if key.endswith("usdc_usdt_price"):
+    if key.endswith(("usdc_usdt_price", "usdt_usd_price", "usdc_usd_price", "usdt_synth_price")):
         return (0.5, 2.0)
     if key.endswith(("hashrate_eh_s", "mempool_vsize_mb", "atr14_usd", "spread_usd", "spread_bps", "usdt_peg_deviation_bps", "rail_dispersion_bps", "etf_proxy_up_down_vol_ratio_20d", "m15_body_to_atr_ratio", "d1_volume_btc", "d1_volume_sma9_btc", "stablecoin_pegged_usd", "walcl_usd_b", "tga_usd_b", "rrp_usd_b", "difficulty_remaining_blocks", "avg_block_time_sec")) or unit in ("count", "contracts"):
         return (0.0, None)
@@ -365,6 +365,9 @@ def build_master_packet(
                 if (env["status"] == "MISSING" and env.get("reason") == "complete_empty_legacy_fractal"
                         and mkey in {"structure.binance.d1_fractal_upper_usd", "structure.binance.d1_fractal_lower_usd"}):
                     continue
+                if (env["status"] == "MISSING" and env.get("reason") == "no_zero_crossing_in_spot_grid"
+                        and mkey in {"derivs.deribit.opt_gamma_flip_usd", "derivs.deribit.opt_gamma_flip_dist_pct"}):
+                    continue
                 if sec_name == "derivs" and mkey == keyhole.KEY and env["source"] == keyhole.SOURCE:
                     continue
                 if str(env.get("source") or "").startswith("cryptokeyhole:"):
@@ -512,9 +515,9 @@ def fetch_and_build(
         bundle = json.loads((d / "primary_bundle.json").read_text(encoding="utf-8-sig"))
         news_raw = {k: v.encode("utf-8") if isinstance(v, str) else None for k, v in (bundle.get("news_rss") or {}).items()}
         onm = dict(bundle.get("onchain_macro") or {})
-        for fk in ("fred_dfii10", "fred_walcl", "fred_tga", "fred_rrp", "fred_hy"):
-            if isinstance(onm.get(fk), str):
-                onm[fk] = onm[fk].encode("utf-8")
+        for fk, fv in list(onm.items()):
+            if fk.startswith("fred_") and isinstance(fv, str):
+                onm[fk] = fv.encode("utf-8")
         pkt = build_master_packet(
             binance_raw=bundle.get("binance_spot") or {},
             spot_venues_raw=bundle.get("spot_venues") or {},

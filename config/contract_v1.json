@@ -7,6 +7,7 @@
       "name": "Binance Vision Public Spot",
       "urls": [
         "https://data-api.binance.vision/api/v3/ticker/price?symbol=BTCUSDT",
+        "https://data-api.binance.vision/api/v3/ticker/price?symbol=USDCUSDT",
         "https://data-api.binance.vision/api/v3/klines",
         "https://data-api.binance.vision/api/v3/depth?symbol=BTCUSDT&limit=5000"
       ],
@@ -37,7 +38,10 @@
       "urls": [
         "https://api.exchange.coinbase.com/products/BTC-USD/ticker",
         "https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=3600",
-        "https://api.kraken.com/0/public/Ticker?pair=XBTUSD"
+        "https://api.exchange.coinbase.com/products/USDT-USD/ticker",
+        "https://api.kraken.com/0/public/Ticker?pair=XBTUSD",
+        "https://api.kraken.com/0/public/Ticker?pair=USDTUSD",
+        "https://api.kraken.com/0/public/Ticker?pair=USDCUSD"
       ],
       "required": false
     },

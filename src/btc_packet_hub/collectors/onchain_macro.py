@@ -63,10 +63,10 @@ def _yahoo_ohlcv_series(raw: Any) -> list[tuple[int, float, float]]:
     return [(dts, cv, vv) for dts, (cv, vv) in sorted(dedup.items())]
 
 
-def _fred_csv_series(raw_bytes: bytes | None) -> list[tuple[float, float]]:
+def _fred_csv_series(raw_bytes: bytes | str | None) -> list[tuple[float, float]]:
     if not raw_bytes:
         return []
-    text = raw_bytes.decode("utf-8", "replace")
+    text = raw_bytes if isinstance(raw_bytes, str) else raw_bytes.decode("utf-8", "replace")
     reader = csv.reader(io.StringIO(text))
     header = next(reader, None)
     if not header or len(header) < 2:
@@ -326,10 +326,10 @@ def collect_onchain_macro(
         put("macro", "macro.yahoo.rsp_dd_52w_pct", rsp_dd, "pct", "derived:yahoo(yf_rsp).dd_52w", "DERIVED", rsp_ts, "tradfi_bday", "yahoo_rsp")
 
         qqq_ser = _yahoo_ohlcv_series(raw.get("yf_qqq"))
-        qqq_ts = float(qqq_ser[-1][0]) if qqq_ser else None
-        ab_q, aq = [], []
+        ab_q_dates, ab_q, aq = [], [], []
         for dts, qv, _ in qqq_ser:
             if dts in btc_by_day and qv > 0.0 and btc_by_day[dts] > 0.0:
+                ab_q_dates.append(dts)
                 ab_q.append(btc_by_day[dts])
                 aq.append(qv)
         if len(ab_q) >= 31:
@@ -338,7 +338,8 @@ def collect_onchain_macro(
             corr_qqq30 = pearson_corr(rb_q, rq)
         else:
             corr_qqq30 = None
-        put("macro", "macro.yahoo.btc_qqq_corr_30d", corr_qqq30, "ratio", "derived:30_matched_session_returns", "DERIVED", qqq_ts if corr_qqq30 is not None else None, "tradfi_bday", "btc_vs_qqq_30d")
+        corr_qqq_ts = float(ab_q_dates[-1]) if (corr_qqq30 is not None and ab_q_dates) else None
+        put("macro", "macro.yahoo.btc_qqq_corr_30d", corr_qqq30, "ratio", "derived:30_matched_session_returns", "DERIVED", corr_qqq_ts, "tradfi_bday", "btc_vs_qqq_30d")
 
         # AI Infra Basket proxy (NVDA, CRWV, ORCL, NBIS)
         ai_dds: list[float] = []
@@ -369,7 +370,8 @@ def collect_onchain_macro(
             b_ret30 = (m_aligned[-1][2] / m_aligned[-31][2] - 1.0) * 100.0
             mstr_vs_btc_30d = round(m_ret30 - b_ret30, 2)
         put("macro", "macro.yahoo.mstr_dd_52w_pct", mstr_dd, "pct", "derived:yahoo(yf_mstr).dd_52w", "DERIVED", mstr_ts, "tradfi_bday", "yahoo_mstr")
-        put("macro", "macro.yahoo.mstr_vs_btc_30d_pp", mstr_vs_btc_30d, "pp", "derived:yahoo(yf_mstr)_minus_btc_30d", "DERIVED", mstr_ts if mstr_vs_btc_30d is not None else None, "tradfi_bday", "yahoo_mstr")
+        mstr_matched_ts = float(m_aligned[-1][0]) if (mstr_vs_btc_30d is not None and m_aligned) else None
+        put("macro", "macro.yahoo.mstr_vs_btc_30d_pp", mstr_vs_btc_30d, "pp", "derived:yahoo(yf_mstr)_minus_btc_30d", "DERIVED", mstr_matched_ts, "tradfi_bday", "yahoo_mstr", notes=["30 matched trading-session return spread (MSTR pct minus BTC pct)"])
 
         # Option A #7: Fresh Yahoo ETF flow proxy (IBIT/FBTC 20d return + up/down volume ratio)
         ibit_ser = _yahoo_ohlcv_series(raw.get("yf_ibit"))
@@ -382,13 +384,14 @@ def collect_onchain_macro(
             if len(s_etf) >= 21:
                 sub = s_etf[-21:]
                 for idx in range(1, len(sub)):
+                    usd_vol = sub[idx][1] * sub[idx][2]
                     if sub[idx][1] > sub[idx - 1][1]:
-                        up_vol += sub[idx][2]
+                        up_vol += usd_vol
                     elif sub[idx][1] < sub[idx - 1][1]:
-                        dn_vol += sub[idx][2]
+                        dn_vol += usd_vol
         ud_ratio = round(up_vol / dn_vol, 3) if dn_vol > 0.0 else None
         etf_p_ts = min([x for x in (ibit_ts, fbtc_ts) if x is not None], default=None)
-        etf_p_note = ["[PROXY] Yahoo IBIT/FBTC price-volume fallback when exact daily USD ETF flows are stale or unavailable"]
+        etf_p_note = ["[PROXY] Yahoo IBIT/FBTC price and 20-session USD dollar-volume fallback when exact daily USD ETF flows are stale or unavailable"]
         put("flows", "flows.yahoo_proxy.ibit_chg_20d_pct", ibit_20d, "pct", "derived:yahoo(yf_ibit).chg_20d", "ESTIMATED", ibit_ts if ibit_20d is not None else None, "tradfi_bday", "yahoo_etf_proxy", notes=etf_p_note)
         put("flows", "flows.yahoo_proxy.fbtc_chg_20d_pct", fbtc_20d, "pct", "derived:yahoo(yf_fbtc).chg_20d", "ESTIMATED", fbtc_ts if fbtc_20d is not None else None, "tradfi_bday", "yahoo_etf_proxy", notes=etf_p_note)
         put("flows", "flows.yahoo_proxy.etf_proxy_up_down_vol_ratio_20d", ud_ratio, "ratio", "derived:yahoo(ibit_fbtc).up_down_vol_20d", "ESTIMATED", etf_p_ts if ud_ratio is not None else None, "tradfi_bday", "yahoo_etf_proxy", notes=etf_p_note)

@@ -601,6 +601,8 @@ def collect_spot_venues(
             kr_usdc_px = None
         put("spot_flow.kraken.usdc_usd_price", round(kr_usdc_px, 6) if kr_usdc_px is not None else None, "USD", "kraken/USDCUSD.c[0]", "OBSERVED", now_ts if kr_usdc_px is not None else None, "live_snapshot", "kraken_usdc_usd")
         bin_uu_px = num_or_none(binance_ctx.get("usdc_usdt_px"))
+        if bin_uu_px is not None and not (0.5 <= bin_uu_px <= 2.0):
+            bin_uu_px = None
         if kr_usdc_px is not None and bin_uu_px is not None and bin_uu_px > 0:
             q_synth = kr_usdc_px / bin_uu_px
         synth_dev_bps = round((q_synth - 1.0) * 10000.0, 2) if q_synth is not None else None

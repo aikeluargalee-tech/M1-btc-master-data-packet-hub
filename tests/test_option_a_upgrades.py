@@ -175,3 +175,134 @@ def test_gap6_expanded_rss_contract_has_15_feeds() -> None:
     ):
         assert req in sids
     assert cfg["news_recent_limit"] == 40
+
+
+def test_audit_fix1_no_zero_crossing_gex_does_not_degrade_deribit(primary_bundle: dict[str, Any]) -> None:
+    b = copy.deepcopy(primary_bundle)
+    idx_px = float(b["deribit_options"]["perp"]["result"]["index_price"])
+    exp_s = dt.datetime.fromtimestamp(NOW_TS + 30 * 86400, tz=dt.timezone.utc).strftime("%d%b%y").upper()
+    c_strike = int(round(idx_px, -3))
+    p_strike = int(round(idx_px * 0.5, -3))
+    b["deribit_options"]["options"] = {
+        "result": [
+            {"instrument_name": f"BTC-{exp_s}-{c_strike}-C", "open_interest": 5000.0, "mark_iv": 55.0},
+            {"instrument_name": f"BTC-{exp_s}-{p_strike}-P", "open_interest": 0.1, "mark_iv": 55.0},
+        ]
+    }
+    pkt = _build_from_bundle(b)
+    dv = pkt["sections"]["derivs"]
+    assert dv["derivs.deribit.opt_gamma_flip_usd"]["status"] == "MISSING"
+    assert dv["derivs.deribit.opt_gamma_flip_usd"]["reason"] == "no_zero_crossing_in_spot_grid"
+    assert dv["derivs.deribit.opt_gamma_flip_dist_pct"]["status"] == "MISSING"
+    assert dv["derivs.deribit.opt_gamma_flip_dist_pct"]["reason"] == "no_zero_crossing_in_spot_grid"
+    assert "derivs.deribit.opt_gamma_flip_usd:MISSING" not in pkt["gaps"]
+    assert "derivs.deribit.opt_gamma_flip_dist_pct:MISSING" not in pkt["gaps"]
+    # Only the fixture's short DVOL history (pre-existing) may remain as a gap.
+    assert [g for g in pkt["gaps"] if g.startswith("derivs.deribit.")] == ["derivs.deribit.opt_dvol_pctl_1y:MISSING"]
+    assert scan_packet_neutrality(pkt) == []
+
+
+def test_audit_fix2_offline_fetch_and_build_handles_fred_strings(primary_bundle: dict[str, Any], tmp_path) -> None:
+    import json
+    from btc_packet_hub.normalize import fetch_and_build
+
+    b = copy.deepcopy(primary_bundle)
+    day_now = (int(NOW_TS) // 86400) * 86400
+    d_cur = dt.datetime.fromtimestamp(day_now, tz=dt.timezone.utc).strftime("%Y-%m-%d")
+    b["onchain_macro"]["fred_t10y2y"] = f"observation_date,T10Y2Y\n{d_cur},0.31"
+    now_dt = dt.datetime.fromtimestamp(NOW_TS, tz=dt.timezone.utc).date()
+    ur_lines = ["observation_date,UNRATE"]
+    for back in range(14, -1, -1):
+        tot_m = now_dt.year * 12 + (now_dt.month - 1) - back
+        y, mo = divmod(tot_m, 12)
+        ur_lines.append(f"{y}-{mo + 1:02d}-01,4.10")
+    b["onchain_macro"]["fred_unrate"] = "\n".join(ur_lines)
+    (tmp_path / "primary_bundle.json").write_text(json.dumps(b), encoding="utf-8")
+
+    pkt = fetch_and_build(offline_dir=tmp_path, now_ts=NOW_TS)
+    assert pkt["spokes"]["onchain_macro"]["status"] == "OK"
+    assert pkt["sections"]["macro"]["macro.fred.yield_curve_10y2y_pct"]["value"] == 0.31
+    assert pkt["sections"]["macro"]["macro.fred.unrate_pct"]["value"] == 4.1
+
+
+def test_audit_fix3_corrupted_usdc_usdt_blocked_from_synth_rail(primary_bundle: dict[str, Any]) -> None:
+    b = copy.deepcopy(primary_bundle)
+    b["binance_spot"]["usdc_usdt"] = {"price": "0.001"}
+    b["spot_venues"]["cb_usdt"] = {"price": "1.0000"}
+    b["spot_venues"]["kr_usdt"] = {"result": {"USDTZUSD": {"c": ["1.0000", "1.0"]}}}
+    b["spot_venues"]["kr_usdc"] = {"result": {"USDCUSD": {"c": ["1.0000", "1.0"]}}}
+
+    pkt = _build_from_bundle(b)
+    sf = pkt["sections"]["spot_flow"]
+    assert sf["spot_flow.binance.usdc_usdt_price"]["status"] in ("MISSING", "CONFLICT")
+    assert sf["spot_flow.binance.usdc_usdt_price"]["value"] is None or sf["spot_flow.binance.usdc_usdt_price"]["status"] == "CONFLICT"
+    assert sf["spot_flow.stable_peg.usdt_synth_price"]["value"] is None
+    assert sf["spot_flow.stable_peg.usdt_synth_price"]["status"] == "MISSING"
+    assert sf["spot_flow.stable_peg.usdt_status"]["value"] == "OK"
+
+
+def test_audit_fix_funding_next_requires_verified_8h_interval(primary_bundle: dict[str, Any]) -> None:
+    b = copy.deepcopy(primary_bundle)
+    fr0 = b["okx_market"]["funding"]["data"][0]
+    fr0["nextFundingRate"] = "0.00012"
+    fr0["nextFundingTime"] = str(int(fr0["fundingTime"]) + 4 * 3600 * 1000)
+
+    pkt = _build_from_bundle(b)
+    dv = pkt["sections"]["derivs"]
+    assert dv["derivs.okx.funding_8h_pct"]["status"] == "MISSING"
+    assert "derivs.okx.funding_8h_next_pct" not in dv
+
+
+def test_audit_fix4_etf_proxy_uses_usd_dollar_volume(primary_bundle: dict[str, Any]) -> None:
+    b = copy.deepcopy(primary_bundle)
+    day_now = (int(NOW_TS) // 86400) * 86400
+    start_ts = day_now - 20 * 86400
+    ibit_closes = [100.0 + i for i in range(21)]
+    fbtc_closes = [40.0 - i for i in range(21)]
+    b["onchain_macro"]["yf_ibit"] = _yahoo_chart(start_ts, ibit_closes, [10.0] * 21)
+    b["onchain_macro"]["yf_fbtc"] = _yahoo_chart(start_ts, fbtc_closes, [20.0] * 21)
+
+    pkt = _build_from_bundle(b)
+    env = pkt["sections"]["flows"]["flows.yahoo_proxy.etf_proxy_up_down_vol_ratio_20d"]
+    expected_up = sum((100.0 + i) * 10.0 for i in range(1, 21))
+    expected_dn = sum((40.0 - i) * 20.0 for i in range(1, 21))
+    assert env["status"] == "OK"
+    assert env["value"] == round(expected_up / expected_dn, 3)
+    assert scan_packet_neutrality(pkt) == []
+
+
+def test_audit_fix5_matched_session_as_of_dates(primary_bundle: dict[str, Any]) -> None:
+    b = copy.deepcopy(primary_bundle)
+    # Find last closed Binance daily open_ts
+    closed_days = [int(k[0]) // 1000 for k in b["binance_spot"]["k1d"] if int(k[0]) // 1000 + 86400 <= NOW_TS]
+    last_matched_ts = max(closed_days)
+    start_ts = last_matched_ts - 49 * 86400
+    # Add an extra unmatched future-relative day (still <= now) after last closed BTC 1d bar
+    closes = [100.0 + i * 0.5 + math.sin(i) for i in range(51)]
+    b["onchain_macro"]["yf_qqq"] = _yahoo_chart(start_ts, closes)
+    b["onchain_macro"]["yf_mstr"] = _yahoo_chart(start_ts, closes)
+
+    pkt = _build_from_bundle(b)
+    mc = pkt["sections"]["macro"]
+    want_utc = dt.datetime.fromtimestamp(last_matched_ts, tz=dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    assert mc["macro.yahoo.btc_qqq_corr_30d"]["status"] == "OK"
+    assert mc["macro.yahoo.btc_qqq_corr_30d"]["as_of_utc"] == want_utc
+    assert mc["macro.yahoo.mstr_vs_btc_30d_pp"]["status"] == "OK"
+    assert mc["macro.yahoo.mstr_vs_btc_30d_pp"]["as_of_utc"] == want_utc
+    assert scan_packet_neutrality(pkt) == []
+
+
+def test_audit_fix6_viewer_copy_packet_includes_option_a_keys() -> None:
+    from pathlib import Path
+
+    html = (Path(__file__).resolve().parents[1] / "index.html").read_text(encoding="utf-8")
+    for key in (
+        "spot_flow.coinbase_vs_binance.premium_fx_adj_bps",
+        "spot_flow.stable_peg.usdt_synth_price",
+        "spot_flow.stable_peg.rail_dispersion_bps",
+        "derivs.okx.oi_7d_delta_btc",
+        "derivs.okx.funding_8h_settled_last_pct",
+        "derivs.deribit.opt_net_gex_usd_per_1pct",
+        "derivs.deribit.opt_gamma_flip_usd",
+    ):
+        assert f'"{key}"' in html, f"Missing {key} in index.html formatAiDataPacket"

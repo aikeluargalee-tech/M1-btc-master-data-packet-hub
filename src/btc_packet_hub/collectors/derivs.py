@@ -291,7 +291,7 @@ def collect_okx_market(
         conflict_reason="conflicting_funding_slot" if any(last-i*28800000 in conflicts for i in range(100)) else None)
     # Option A #3 (P16.1): Optional nextFundingRate (only when OKX publishes a non-empty value) + settled last & 3-period average
     nfr_raw = num_or_none(fr_row.get("nextFundingRate"))
-    if nfr_raw is not None:
+    if nfr_raw is not None and fr_pct is not None:
         put("derivs", "derivs.okx.funding_8h_next_pct", round(nfr_raw * 100.0, 6), "pct", "funding-rate.nextFundingRate*100", "OBSERVED", fr_ts, "live_snapshot", swap_scope)
     if fr_hist:
         settled_ts = last / 1000.0
