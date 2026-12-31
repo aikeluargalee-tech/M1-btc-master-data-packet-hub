@@ -364,6 +364,7 @@ def collect_binance_spot(
     put("spot_flow", "spot_flow.binance.spread_bps", spr_bps, "bps", "derived:depth.spread_bps", "DERIVED", depth_ts, "live_snapshot")
 
     # Binance USDC/USDT stablecoin peg check (optional when absent in offline fixture)
+    peg_px: float | None = None
     if raw_override is None or "usdc_usdt" in raw_override:
         peg_raw = raw.get("usdc_usdt") if isinstance(raw.get("usdc_usdt"), dict) else None
         peg_px = num_or_none(peg_raw.get("price")) if peg_raw else None
@@ -465,7 +466,7 @@ def collect_binance_spot(
         metrics_counts=counts,
         reasons=errors,
     )
-    context = {"invalid_h": invalid_h, "bars_1h": bars_1h, "bars_1d": bars_1d, "bars_1m_bin": merged_bin_1m, "eac_events": merged_eac_events, "live_px": live_px, "rv30_pct": d1_rv30}
+    context = {"invalid_h": invalid_h, "bars_1h": bars_1h, "bars_1d": bars_1d, "bars_1m_bin": merged_bin_1m, "eac_events": merged_eac_events, "live_px": live_px, "rv30_pct": d1_rv30, "usdc_usdt_px": peg_px}
     return health, sections, context
 
 
@@ -491,6 +492,7 @@ def collect_spot_venues(
         "kraken": "https://api.kraken.com/0/public/Ticker?pair=XBTUSD",
         "cb_usdt": "https://api.exchange.coinbase.com/products/USDT-USD/ticker",
         "kr_usdt": "https://api.kraken.com/0/public/Ticker?pair=USDTUSD",
+        "kr_usdc": "https://api.kraken.com/0/public/Ticker?pair=USDCUSD",
     }
     if raw_override is not None:
         raw = raw_override
@@ -579,7 +581,38 @@ def collect_spot_venues(
         put("spot_flow.coinbase.usdt_usd_dev_bps", round((cb_u_px - 1.0) * 10000.0, 2) if cb_u_px is not None else None, "bps", "derived:cb_usdt_minus_1", "DERIVED", now_ts if cb_u_px is not None else None, "live_snapshot", "coinbase_usdt_usd")
         put("spot_flow.kraken.usdt_usd_price", round(kr_u_px, 6) if kr_u_px is not None else None, "USD", "kraken/USDTUSD.c[0]", "OBSERVED", now_ts if kr_u_px is not None else None, "live_snapshot", "kraken_usdt_usd")
         put("spot_flow.kraken.usdt_usd_dev_bps", round((kr_u_px - 1.0) * 10000.0, 2) if kr_u_px is not None else None, "bps", "derived:kr_usdt_minus_1", "DERIVED", now_ts if kr_u_px is not None else None, "live_snapshot", "kraken_usdt_usd")
-        peg_warn = any(abs(x - 1.0) > 0.0025 for x in (cb_u_px, kr_u_px) if x is not None)
+        # Option A #1 (P16.1): FX-adjusted Coinbase vs Binance premium (strips USDT/USD basis)
+        eff_usdt = cb_u_px if cb_u_px is not None else kr_u_px
+        prem_fx_bps = (
+            round(((cb_px / (bin_px * eff_usdt)) - 1.0) * 10000.0, 2)
+            if (cb_px and bin_px and bin_px > 0 and eff_usdt and eff_usdt > 0)
+            else None
+        )
+        put("spot_flow.coinbase_vs_binance.premium_fx_adj_bps", prem_fx_bps, "bps", "derived:cb_vs_binance_fx_adj_bps", "DERIVED", cb_ts if prem_fx_bps is not None else None, "live_snapshot", "coinbase_vs_binance")
+
+    # Option A #4 (P01 S1): Independent synthetic USDT/USD rail (Kraken USDC/USD / Binance USDCUSDT) + rail dispersion
+    kr_usdc_px: float | None = None
+    q_synth: float | None = None
+    if raw_override is None or "kr_usdc" in raw_override:
+        kr_c_res = (raw.get("kr_usdc") or {}).get("result") if isinstance(raw.get("kr_usdc"), dict) else {}
+        kr_c_pair = next(iter(kr_c_res.values()), {}) if isinstance(kr_c_res, dict) else {}
+        kr_usdc_px = num_or_none((kr_c_pair.get("c") or [None])[0]) if isinstance(kr_c_pair, dict) else None
+        if kr_usdc_px is not None and not (0.5 <= kr_usdc_px <= 1.5):
+            kr_usdc_px = None
+        put("spot_flow.kraken.usdc_usd_price", round(kr_usdc_px, 6) if kr_usdc_px is not None else None, "USD", "kraken/USDCUSD.c[0]", "OBSERVED", now_ts if kr_usdc_px is not None else None, "live_snapshot", "kraken_usdc_usd")
+        bin_uu_px = num_or_none(binance_ctx.get("usdc_usdt_px"))
+        if kr_usdc_px is not None and bin_uu_px is not None and bin_uu_px > 0:
+            q_synth = kr_usdc_px / bin_uu_px
+        synth_dev_bps = round((q_synth - 1.0) * 10000.0, 2) if q_synth is not None else None
+        direct_px = kr_u_px if kr_u_px is not None else cb_u_px
+        direct_dev_bps = (direct_px - 1.0) * 10000.0 if direct_px is not None else None
+        rail_disp_bps = round(abs(direct_dev_bps - synth_dev_bps), 2) if (direct_dev_bps is not None and synth_dev_bps is not None) else None
+        put("spot_flow.stable_peg.usdt_synth_price", round(q_synth, 6) if q_synth is not None else None, "USD", "derived:kraken_usdc/binance_usdcusdt", "DERIVED", now_ts if q_synth is not None else None, "live_snapshot", "usdt_usd_peg")
+        put("spot_flow.stable_peg.usdt_synth_dev_bps", synth_dev_bps, "bps", "derived:usdt_synth_minus_1", "DERIVED", now_ts if synth_dev_bps is not None else None, "live_snapshot", "usdt_usd_peg")
+        put("spot_flow.stable_peg.rail_dispersion_bps", rail_disp_bps, "bps", "derived:abs_direct_minus_synth_bps", "DERIVED", now_ts if rail_disp_bps is not None else None, "live_snapshot", "usdt_usd_peg")
+
+    if cb_u_px is not None or kr_u_px is not None or q_synth is not None:
+        peg_warn = any(abs(x - 1.0) > 0.0025 for x in (cb_u_px, kr_u_px, q_synth) if x is not None)
         put("spot_flow.stable_peg.usdt_status", "DEPEG_WARNING" if peg_warn else "OK", "label_neutral", "derived:usdt_peg_25bps", "DERIVED", now_ts, "live_snapshot", "usdt_usd_peg")
     counts = count_statuses(bucket)
     if cb_px is None and kr_px is None:

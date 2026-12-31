@@ -623,3 +623,121 @@ def bs_25d_strikes(spot: float | None, atm_iv_pct: float | None, dte: float | No
     sig_sqrt_t = sigma * math.sqrt(t_yr)
     drift = 0.5 * sigma * sigma * t_yr
     return float(spot) * math.exp(-z * sig_sqrt_t + drift), float(spot) * math.exp(z * sig_sqrt_t + drift)
+
+
+_SQRT_2PI = math.sqrt(2.0 * math.pi)
+_SEC_PER_YEAR = 365.25 * 24.0 * 3600.0
+_MIN_GEX_T_YEARS = 1.0 / (365.25 * 24.0 * 60.0)
+
+
+def _bs_gamma_r0(spot: float, strike: float, t_years: float, sigma: float) -> float:
+    """Black-Scholes gamma with r=0 (appropriate for Deribit inverse/forward BTC options)."""
+    if spot <= 0.0 or strike <= 0.0 or sigma <= 0.0 or t_years <= 0.0:
+        return 0.0
+    denom = sigma * math.sqrt(t_years)
+    if denom <= 0.0:
+        return 0.0
+    d1 = (math.log(spot / strike) + 0.5 * sigma * sigma * t_years) / denom
+    pdf = math.exp(-0.5 * d1 * d1) / _SQRT_2PI
+    return pdf / (spot * denom)
+
+
+def compute_deribit_gex(
+    opt_rows: Sequence[dict[str, Any]],
+    index_price: float,
+    now_ts: float,
+    exp_ts_fn: Any,
+    *,
+    grid_points: int = 101,
+) -> dict[str, Any] | None:
+    """Pure-stdlib estimated Net GEX (USD per 1% move) and Gamma Flip from Deribit book summaries.
+
+    Uses standard dealer convention (+1 calls, -1 puts, contract_size=1.0). Explicitly an
+    ESTIMATED model — not observed dealer books.
+    """
+    if not opt_rows or not index_price or index_price <= 0.0:
+        return None
+    contracts: list[tuple[float, float, float, float, float]] = []  # (strike, t_yr, sigma, oi_btc, sign)
+    strike_gex: dict[float, float] = {}
+    call_gex = 0.0
+    put_gex = 0.0
+    s2_01 = index_price * index_price * 0.01
+
+    for item in opt_rows:
+        name = str(item.get("instrument_name") or "")
+        parts = name.split("-")
+        if len(parts) < 4:
+            continue
+        exp_s, strike_s, cp = parts[1], parts[2], parts[3]
+        try:
+            oi_btc = float(item.get("open_interest") or 0.0)
+            strike_f = float(strike_s)
+            m_iv = item.get("mark_iv")
+            sigma = float(m_iv) / 100.0 if m_iv is not None else 0.0
+        except (TypeError, ValueError):
+            continue
+        if oi_btc <= 0.0 or strike_f <= 0.0 or sigma <= 0.0:
+            continue
+        ets = exp_ts_fn(exp_s)
+        if ets is None:
+            continue
+        t_years = (float(ets) - float(now_ts)) / _SEC_PER_YEAR
+        if t_years <= 0.0:
+            continue
+        if t_years < _MIN_GEX_T_YEARS:
+            t_years = _MIN_GEX_T_YEARS
+        if cp == "C":
+            sign = 1.0
+        elif cp == "P":
+            sign = -1.0
+        else:
+            continue
+        g = _bs_gamma_r0(index_price, strike_f, t_years, sigma)
+        gex_val = sign * g * oi_btc * s2_01
+        if sign > 0.0:
+            call_gex += gex_val
+        else:
+            put_gex += gex_val
+        strike_gex[strike_f] = strike_gex.get(strike_f, 0.0) + gex_val
+        contracts.append((strike_f, t_years, sigma, oi_btc, sign))
+
+    if not contracts:
+        return None
+
+    net_gex = call_gex + put_gex
+    low_s = index_price * 0.55
+    high_s = index_price * 1.55
+    step = (high_s - low_s) / max(1, grid_points - 1)
+    spots = [low_s + i * step for i in range(grid_points)]
+    vals: list[float] = []
+    for sp in spots:
+        sp2_01 = sp * sp * 0.01
+        tot = 0.0
+        for strike_f, t_years, sigma, oi_btc, sign in contracts:
+            tot += sign * _bs_gamma_r0(sp, strike_f, t_years, sigma) * oi_btc * sp2_01
+        vals.append(tot)
+
+    flips: list[float] = []
+    for i in range(len(spots) - 1):
+        v0, v1 = vals[i], vals[i + 1]
+        if v0 == 0.0:
+            flips.append(spots[i])
+        elif (v0 < 0.0 < v1) or (v0 > 0.0 > v1):
+            frac = -v0 / (v1 - v0)
+            flips.append(spots[i] + frac * (spots[i + 1] - spots[i]))
+
+    gamma_flip = min(flips, key=lambda x: abs(x - index_price)) if flips else None
+    flip_dist_pct = ((gamma_flip / index_price - 1.0) * 100.0) if gamma_flip is not None else None
+    near = [(k, v) for k, v in strike_gex.items() if 0.65 * index_price <= k <= 1.35 * index_price]
+    top_pos = sorted([(round(k, 2), round(v, 2)) for k, v in near if v > 0.0], key=lambda x: -x[1])[:3]
+    top_neg = sorted([(round(k, 2), round(v, 2)) for k, v in near if v < 0.0], key=lambda x: x[1])[:3]
+    return {
+        "net_gex_usd_per_1pct": round(net_gex, 2),
+        "call_gex_usd_per_1pct": round(call_gex, 2),
+        "put_gex_usd_per_1pct": round(put_gex, 2),
+        "gamma_flip_usd": round(gamma_flip, 2) if gamma_flip is not None else None,
+        "gamma_flip_dist_pct": round(flip_dist_pct, 3) if flip_dist_pct is not None else None,
+        "top_pos_strikes": [[k, v] for k, v in top_pos],
+        "top_neg_strikes": [[k, v] for k, v in top_neg],
+        "contracts_used": len(contracts),
+    }

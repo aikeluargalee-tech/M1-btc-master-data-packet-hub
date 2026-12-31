@@ -127,6 +127,8 @@ def collect_news_rss(
     for f in feeds:
         sid = f["source_id"]
         if raw_override is not None:
+            if sid not in raw_override:
+                continue
             xml_b = raw_override.get(sid)
             err = None if xml_b is not None else "fixture_missing"
             dig = None

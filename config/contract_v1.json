@@ -70,22 +70,40 @@
       "name": "Direct Public BTC & Macro RSS/Atom Feeds",
       "urls": [
         "https://www.federalreserve.gov/feeds/press_all.xml",
+        "https://www.federalreserve.gov/feeds/press_monetary.xml",
         "https://www.sec.gov/news/pressreleases.rss",
+        "https://www.cftc.gov/RSS/RSSGP/rssgp.xml",
+        "https://www.justice.gov/news/rss?type=press_release&m=1",
         "https://bitcoincore.org/en/rss.xml",
         "https://bitcoinops.org/feed.xml",
+        "https://www.nist.gov/news-events/news/rss.xml",
+        "https://status.coinbase.com/history.rss",
+        "https://status.kraken.com/history.rss",
         "https://www.cloudflarestatus.com/history.rss",
-        "https://www.coindesk.com/arc/outboundfeeds/rss/"
+        "https://status.aws.amazon.com/rss/all.rss",
+        "https://status.cloud.google.com/en/feed.atom",
+        "https://www.coindesk.com/arc/outboundfeeds/rss/",
+        "https://www.theblock.co/rss.xml"
       ],
       "required": false
     }
   },
   "rss_feeds": [
     { "source_id": "fed_press", "name": "Federal Reserve Press Releases", "tier": "T1", "url": "https://www.federalreserve.gov/feeds/press_all.xml" },
+    { "source_id": "fed_monetary_policy", "name": "Federal Reserve Monetary Policy", "tier": "T1", "url": "https://www.federalreserve.gov/feeds/press_monetary.xml" },
     { "source_id": "sec_press", "name": "US SEC Press Releases", "tier": "T1", "url": "https://www.sec.gov/news/pressreleases.rss" },
+    { "source_id": "cftc_press_releases", "name": "US CFTC Press Releases", "tier": "T1", "url": "https://www.cftc.gov/RSS/RSSGP/rssgp.xml" },
+    { "source_id": "doj_press", "name": "US DOJ Press Releases", "tier": "T1", "url": "https://www.justice.gov/news/rss?type=press_release&m=1" },
     { "source_id": "bitcoin_core", "name": "Bitcoin Core Announcements", "tier": "T1", "url": "https://bitcoincore.org/en/rss.xml" },
     { "source_id": "bitcoin_optech", "name": "Bitcoin Optech Newsletter", "tier": "T1", "url": "https://bitcoinops.org/feed.xml" },
+    { "source_id": "nist_news", "name": "NIST Standards & PQC News", "tier": "T1", "url": "https://www.nist.gov/news-events/news/rss.xml" },
+    { "source_id": "coinbase_status", "name": "Coinbase Incident Status", "tier": "T1", "url": "https://status.coinbase.com/history.rss" },
+    { "source_id": "kraken_status", "name": "Kraken Incident Status", "tier": "T1", "url": "https://status.kraken.com/history.rss" },
     { "source_id": "cloudflare_status", "name": "Cloudflare Status", "tier": "T1", "url": "https://www.cloudflarestatus.com/history.rss" },
-    { "source_id": "coindesk_rss", "name": "CoinDesk RSS", "tier": "T2", "url": "https://www.coindesk.com/arc/outboundfeeds/rss/" }
+    { "source_id": "aws_health_status", "name": "AWS Service Health Status", "tier": "T1", "url": "https://status.aws.amazon.com/rss/all.rss" },
+    { "source_id": "gcp_status", "name": "Google Cloud Service Status", "tier": "T1", "url": "https://status.cloud.google.com/en/feed.atom" },
+    { "source_id": "coindesk_rss", "name": "CoinDesk RSS", "tier": "T2", "url": "https://www.coindesk.com/arc/outboundfeeds/rss/" },
+    { "source_id": "theblock_all", "name": "The Block RSS", "tier": "T2", "url": "https://www.theblock.co/rss.xml" }
   ],
   "spoke_max_age_h": {
     "binance_spot": 2.0,
@@ -114,7 +132,7 @@
   },
   "future_skew_s": 600,
   "news_future_cutoff_s": 300,
-  "news_recent_limit": 25,
+  "news_recent_limit": 40,
   "crosschecks": {
     "spot_binance_vs_okx": { "max_gap_h": 0.25, "warn_abs_pct": 0.5 },
     "spot_binance_vs_coinbase": { "max_gap_h": 0.25, "warn_abs_pct": 0.5 },

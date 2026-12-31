@@ -49,15 +49,15 @@ def bounds_for_metric(key: str, env: dict[str, Any]) -> tuple[float | None, floa
     unit = env.get("unit")
     if unit in ("percentile_0_100", "index_0_100"):
         return (0.0, 100.0)
-    if key.endswith("funding_8h_pct"):
+    if key.endswith(("funding_8h_pct", "funding_8h_next_pct", "funding_8h_settled_last_pct", "funding_8h_settled_avg3_pct")):
         return (-2.0, 2.0)
     if key.endswith(".mvrv"):
         return (0.05, 20.0)
     if key.endswith("btc_gold_z52"):
         return (-15.0, 15.0)
-    if key.endswith("btc_spx_corr_60d"):
+    if key.endswith(("btc_spx_corr_60d", "btc_qqq_corr_30d")):
         return (-1.0, 1.0)
-    if key.endswith(("taker_buy_ratio_pct", "difficulty_progress_pct")):
+    if key.endswith(("taker_buy_ratio_pct", "difficulty_progress_pct", "unrate_pct")):
         return (0.0, 100.0)
     if key.endswith(("opt_dvol", "opt_atm_iv")):
         return (0.0, 500.0)
@@ -67,14 +67,14 @@ def bounds_for_metric(key: str, env: dict[str, Any]) -> tuple[float | None, floa
         return (0.0, 1e14)
     if key.endswith("usdc_usdt_price"):
         return (0.5, 2.0)
-    if key.endswith(("hashrate_eh_s", "mempool_vsize_mb", "atr14_usd", "spread_usd", "spread_bps", "usdt_peg_deviation_bps", "m15_body_to_atr_ratio", "d1_volume_btc", "d1_volume_sma9_btc", "stablecoin_pegged_usd", "walcl_usd_b", "tga_usd_b", "rrp_usd_b", "difficulty_remaining_blocks", "avg_block_time_sec")) or unit in ("count", "contracts"):
+    if key.endswith(("hashrate_eh_s", "mempool_vsize_mb", "atr14_usd", "spread_usd", "spread_bps", "usdt_peg_deviation_bps", "rail_dispersion_bps", "etf_proxy_up_down_vol_ratio_20d", "m15_body_to_atr_ratio", "d1_volume_btc", "d1_volume_sma9_btc", "stablecoin_pegged_usd", "walcl_usd_b", "tga_usd_b", "rrp_usd_b", "difficulty_remaining_blocks", "avg_block_time_sec")) or unit in ("count", "contracts"):
         return (0.0, None)
     if key.endswith((".oi_usd", ".oi_btc", "miner_issuance_usd")) or ("l2_bid_" in key) or ("l2_ask_" in key):
         return (0.0, None)
     if unit == "USD":
         price_markers = (
             "spot_usd", "price_usd", "close_usd", "best_bid_usd", "best_ask_usd", "sma", "ema", "vwap", "poc", "vah", "val",
-            "support", "resistance", "fractal", "sweep_low", "recent_high", "realised_price", "gold_usd",
+            "support", "resistance", "fractal", "sweep_low", "recent_high", "realised_price", "gold_usd", "opt_gamma_flip_usd",
         )
         non_price = ("dist", "chg", "delta", "net", "premium", "change", "cvd")
         if any(p in key for p in price_markers) and not any(n in key for n in non_price):

@@ -10,7 +10,7 @@ from typing import Any
 from btc_packet_hub import intraday
 from btc_packet_hub.envelope import count_statuses, make_metric, make_spoke_health
 from btc_packet_hub.fetcher import combine_digests, fetch_json_with_meta
-from btc_packet_hub.indicators import book_bands, bs_25d_strikes, publish_depth, percentile_rank
+from btc_packet_hub.indicators import book_bands, bs_25d_strikes, compute_deribit_gex, publish_depth, percentile_rank
 from btc_packet_hub.timefmt import epoch_seconds, num_or_none
 
 
@@ -68,7 +68,7 @@ def collect_okx_market(
         "oi": "https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId=BTC-USDT-SWAP",
         "oi_5m": "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=5m&limit=12",
         "oi_1h": "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=1H&limit=8",
-        "oi_4h": "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=4H&limit=30",
+        "oi_4h": "https://www.okx.com/api/v5/rubik/stat/contracts/open-interest-history?instId=BTC-USDT-SWAP&period=4H&limit=48",
         "funding": "https://www.okx.com/api/v5/public/funding-rate?instId=BTC-USDT-SWAP",
         "funding_hist": "https://www.okx.com/api/v5/public/funding-rate-history?instId=BTC-USDT-SWAP&limit=100",
         "taker_5m": "https://www.okx.com/api/v5/rubik/stat/taker-volume-contract?instId=BTC-USDT-SWAP&period=5m&unit=0&limit=24",
@@ -157,7 +157,7 @@ def collect_okx_market(
                 pair4 = (v, u_v)
                 table[t] = pair4 if table.get(t, pair4) == pair4 else None
     oi4_closed: list[tuple[int, float, float | None]] = []
-    for t in range(end-14400, end-8*14400, -14400):
+    for t in range(end-14400, end-44*14400, -14400):
         slot_v = table.get(t)
         if slot_v is None:
             break
@@ -195,6 +195,12 @@ def collect_okx_market(
     put("derivs", "derivs.okx.oi_4h_delta_pct", d4_pct, "pct", "derived:oi_history(4h).delta_1_pct", "DERIVED", oi4_ts, "closed_4h", swap_scope)
     put("derivs", "derivs.okx.oi_24h_delta_btc", d24_btc, "BTC", "derived:oi_history(4h).delta_6", "DERIVED", oi4_ts, "closed_4h", swap_scope)
     put("derivs", "derivs.okx.oi_24h_delta_pct", d24_pct, "pct", "derived:oi_history(4h).delta_6_pct", "DERIVED", oi4_ts, "closed_4h", swap_scope)
+    # Option A #3 (M4): Closed 7d (42 x 4h) BTC-denominated OI delta
+    if raw_override is None or len(oi4_closed) >= 43:
+        d7_btc = round(oi4_closed[-1][1] - oi4_closed[-43][1], 3) if len(oi4_closed) >= 43 else None
+        d7_pct = round(((oi4_closed[-1][1] - oi4_closed[-43][1]) / oi4_closed[-43][1]) * 100.0, 3) if (len(oi4_closed) >= 43 and oi4_closed[-43][1] > 0) else None
+        put("derivs", "derivs.okx.oi_7d_delta_btc", d7_btc, "BTC", "derived:oi_history(4h).delta_42", "DERIVED", oi4_ts if d7_btc is not None else None, "closed_4h", swap_scope)
+        put("derivs", "derivs.okx.oi_7d_delta_pct", d7_pct, "pct", "derived:oi_history(4h).delta_42_pct", "DERIVED", oi4_ts if d7_pct is not None else None, "closed_4h", swap_scope)
 
     # F4: Closed 5m (for exact 15m delta) and 1H OI deltas (no interpolation!)
     def _closed_oi_detail(raw_obj: Any, bar_sec: int, span_steps: int, src_label: str) -> dict[str, Any] | None:
@@ -283,6 +289,15 @@ def collect_okx_market(
         notes=["Upcoming forecast versus 100 consecutive settled 8h realizedRate values."],
         missing_reason=f"requires_8h_rate_and_100_events_found_{len(fr_hist)}",
         conflict_reason="conflicting_funding_slot" if any(last-i*28800000 in conflicts for i in range(100)) else None)
+    # Option A #3 (P16.1): Optional nextFundingRate (only when OKX publishes a non-empty value) + settled last & 3-period average
+    nfr_raw = num_or_none(fr_row.get("nextFundingRate"))
+    if nfr_raw is not None:
+        put("derivs", "derivs.okx.funding_8h_next_pct", round(nfr_raw * 100.0, 6), "pct", "funding-rate.nextFundingRate*100", "OBSERVED", fr_ts, "live_snapshot", swap_scope)
+    if fr_hist:
+        settled_ts = last / 1000.0
+        put("derivs", "derivs.okx.funding_8h_settled_last_pct", round(fr_hist[0], 6), "pct", "derived:fundingTime.realizedRate[0]*100", "OBSERVED", settled_ts, "closed_4h", swap_scope)
+        if len(fr_hist) >= 3:
+            put("derivs", "derivs.okx.funding_8h_settled_avg3_pct", round(sum(fr_hist[:3]) / 3.0, 6), "pct", "derived:fundingTime.realizedRate_avg3*100", "DERIVED", settled_ts, "closed_4h", swap_scope)
 
     # Multi-TF Perp CVD (15m, 1h, 4h, 24h, 7d, 30d) in BTC (closed bars only!)
     t15 = _closed_okx_taker(raw.get("taker_15m"), now_ts, 900)
@@ -621,6 +636,18 @@ def collect_deribit_options(
                 put("derivs.deribit.opt_25d_wing_skew_vol_pts", round(pw[1] - cw[1], 2), "vol_pts", "derived:book_summary.skew_25d", "DERIVED", opt_ts, "live_snapshot", opt_scope)
                 put("derivs.deribit.opt_25d_skew_detail", [round(pw[0], 2), round(pw[1], 2), round(pw[2], 1), round(cw[0], 2), round(cw[1], 2), round(cw[2], 1), method], "rows", "derived:book_summary.skew_detail", "DERIVED", opt_ts, "live_snapshot", opt_scope,
                     notes=["put_strike, put_iv, put_oi, call_strike, call_iv, call_oi, method"])
+
+        # Option A #2 (P16.1): Estimated Net GEX (USD per 1% move) & approximate Gamma Flip
+        if idx_px and idx_px > 0:
+            gex_res = compute_deribit_gex(opt_rows, idx_px, ref_opt_ts, _exp_ts)
+            if gex_res is not None:
+                gex_note = ["ESTIMATED_MODEL: standard dealer assumption (+1 calls, -1 puts, contract_size=1.0); not observed dealer books."]
+                put("derivs.deribit.opt_net_gex_usd_per_1pct", gex_res["net_gex_usd_per_1pct"], "USD", "derived:book_summary.net_gex_est", "ESTIMATED", opt_ts, "live_snapshot", opt_scope, notes=gex_note)
+                put("derivs.deribit.opt_call_gex_usd_per_1pct", gex_res["call_gex_usd_per_1pct"], "USD", "derived:book_summary.call_gex_est", "ESTIMATED", opt_ts, "live_snapshot", opt_scope, notes=gex_note)
+                put("derivs.deribit.opt_put_gex_usd_per_1pct", gex_res["put_gex_usd_per_1pct"], "USD", "derived:book_summary.put_gex_est", "ESTIMATED", opt_ts, "live_snapshot", opt_scope, notes=gex_note)
+                put("derivs.deribit.opt_gamma_flip_usd", gex_res["gamma_flip_usd"], "USD", "derived:book_summary.gamma_flip_est", "ESTIMATED", opt_ts if gex_res["gamma_flip_usd"] is not None else None, "live_snapshot", opt_scope, notes=gex_note, missing_reason="no_zero_crossing_in_spot_grid")
+                put("derivs.deribit.opt_gamma_flip_dist_pct", gex_res["gamma_flip_dist_pct"], "pct", "derived:book_summary.gamma_flip_dist_est", "ESTIMATED", opt_ts if gex_res["gamma_flip_dist_pct"] is not None else None, "live_snapshot", opt_scope, notes=gex_note, missing_reason="no_zero_crossing_in_spot_grid")
+                put("derivs.deribit.opt_gex_top_strikes", [gex_res["top_pos_strikes"], gex_res["top_neg_strikes"]], "rows", "derived:book_summary.gex_top_strikes_est", "ESTIMATED", opt_ts, "live_snapshot", opt_scope, notes=gex_note + ["[top_pos_strikes[[strike, gex_usd_1pct]], top_neg_strikes[[strike, gex_usd_1pct]]] within +-35% of index."])
 
 
     counts = count_statuses(bucket)

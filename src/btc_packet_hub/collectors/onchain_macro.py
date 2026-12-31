@@ -39,6 +39,30 @@ def _yahoo_series(raw: Any) -> tuple[list[tuple[int, float]], bool]:
     return ordered, False
 
 
+def _yahoo_ohlcv_series(raw: Any) -> list[tuple[int, float, float]]:
+    """Return sorted closed daily/session [(day_utc_ts, close, volume)]."""
+    res_list = ((raw or {}).get("chart") or {}).get("result") if isinstance(raw, dict) else None
+    if not isinstance(res_list, list) or not res_list or not isinstance(res_list[0], dict):
+        return []
+    res = res_list[0]
+    ts_list = res.get("timestamp") or []
+    quote_list = (res.get("indicators") or {}).get("quote") or []
+    q0 = quote_list[0] if (quote_list and isinstance(quote_list[0], dict)) else {}
+    closes = q0.get("close") or []
+    vols = q0.get("volume") or []
+    dedup: dict[int, tuple[float, float]] = {}
+    for idx, (t, c) in enumerate(zip(ts_list, closes)):
+        if t is None or c is None:
+            continue
+        cv = num_or_none(c)
+        if cv is None or cv <= 0.0:
+            continue
+        vv = num_or_none(vols[idx]) if idx < len(vols) and vols[idx] is not None else 0.0
+        day_ts = (int(t) // 86400) * 86400
+        dedup[day_ts] = (cv, vv if (vv is not None and vv >= 0.0) else 0.0)
+    return [(dts, cv, vv) for dts, (cv, vv) in sorted(dedup.items())]
+
+
 def _fred_csv_series(raw_bytes: bytes | None) -> list[tuple[float, float]]:
     if not raw_bytes:
         return []
@@ -104,9 +128,22 @@ def collect_onchain_macro(
             "yf_vix": "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=1mo&interval=1d",
             "yf_spx": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=6mo&interval=1d",
             "yf_gold": "https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?range=2y&interval=1d",
+            # Option A #5 & #7 (M4 contagion breadth, correlation, AI infra, MSTR & ETF proxies)
+            "yf_ndx": "https://query1.finance.yahoo.com/v8/finance/chart/%5ENDX?range=1y&interval=1d",
+            "yf_qqq": "https://query1.finance.yahoo.com/v8/finance/chart/QQQ?range=1y&interval=1d",
+            "yf_qqqe": "https://query1.finance.yahoo.com/v8/finance/chart/QQQE?range=1y&interval=1d",
+            "yf_rsp": "https://query1.finance.yahoo.com/v8/finance/chart/RSP?range=1y&interval=1d",
+            "yf_ibit": "https://query1.finance.yahoo.com/v8/finance/chart/IBIT?range=1y&interval=1d",
+            "yf_fbtc": "https://query1.finance.yahoo.com/v8/finance/chart/FBTC?range=1y&interval=1d",
+            "yf_mstr": "https://query1.finance.yahoo.com/v8/finance/chart/MSTR?range=1y&interval=1d",
+            "yf_nvda": "https://query1.finance.yahoo.com/v8/finance/chart/NVDA?range=1y&interval=1d",
+            "yf_crwv": "https://query1.finance.yahoo.com/v8/finance/chart/CRWV?range=1y&interval=1d",
+            "yf_orcl": "https://query1.finance.yahoo.com/v8/finance/chart/ORCL?range=1y&interval=1d",
+            "yf_nbis": "https://query1.finance.yahoo.com/v8/finance/chart/NBIS?range=1y&interval=1d",
         }
         for k, url in json_urls.items():
-            data, err, dig = fetch_json_with_meta(url, timeout_s=10)
+            t_out = 8 if k in ("yf_ndx", "yf_qqq", "yf_qqqe", "yf_rsp", "yf_ibit", "yf_fbtc", "yf_mstr", "yf_nvda", "yf_crwv", "yf_orcl", "yf_nbis") else 10
+            data, err, dig = fetch_json_with_meta(url, timeout_s=t_out)
             raw[k] = data
             if dig:
                 digests.append(dig)
@@ -118,6 +155,7 @@ def collect_onchain_macro(
             ("fred_rrp", "RRPONTSYD"), ("fred_hy", "BAMLH0A0HYM2"), ("fred_ecbdfr", "ECBDFR"),
             ("fred_fed_lo", "DFEDTARL"), ("fred_fed_hi", "DFEDTARU"),
             ("fred_cpi", "CPIAUCSL"), ("fred_pce", "PCEPI"), ("fred_cpce", "PCEPILFE"),
+            ("fred_t10y2y", "T10Y2Y"), ("fred_unrate", "UNRATE"),
         ):
             b, err, dig = fetch_bytes_with_meta(f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={fid}", timeout_s=5, max_attempts=1)
             raw[fk] = b
@@ -213,6 +251,10 @@ def collect_onchain_macro(
     put("flows", "flows.defillama.stablecoin_change_7d_pct", round(((sc_cur / sc_7) - 1.0) * 100.0, 3) if sc_cur is not None and sc_7 else None, "pct", "derived:defillama.chg_7d_pct", "DERIVED", sc_ts, "onchain_daily", sc_scope)
     put("flows", "flows.defillama.stablecoin_change_30d_usd", round(sc_cur - sc_30, 2) if sc_cur is not None and sc_30 is not None else None, "USD", "derived:defillama.chg_30d_usd", "DERIVED", sc_ts, "onchain_daily", sc_scope)
     put("flows", "flows.defillama.stablecoin_change_30d_pct", round(((sc_cur / sc_30) - 1.0) * 100.0, 3) if sc_cur is not None and sc_30 else None, "pct", "derived:defillama.chg_30d_pct", "DERIVED", sc_ts, "onchain_daily", sc_scope)
+    if raw_override is None or len(stable) >= 91:
+        sc_90 = previous(90)
+        put("flows", "flows.defillama.stablecoin_change_90d_usd", round(sc_cur - sc_90, 2) if sc_cur is not None and sc_90 is not None else None, "USD", "derived:defillama.chg_90d_usd", "DERIVED", sc_ts if sc_90 is not None else None, "onchain_daily", sc_scope)
+        put("flows", "flows.defillama.stablecoin_change_90d_pct", round(((sc_cur / sc_90) - 1.0) * 100.0, 3) if sc_cur is not None and sc_90 else None, "pct", "derived:defillama.chg_90d_pct", "DERIVED", sc_ts if sc_90 is not None else None, "onchain_daily", sc_scope)
 
     # --- Alternative.me Fear & Greed (numeric only) ---
     fg_rows = (raw.get("fear_greed") or {}).get("data") if isinstance(raw.get("fear_greed"), dict) else []
@@ -258,12 +300,116 @@ def collect_onchain_macro(
             z52 = z_score_last(ratios) if len(ratios)==252 else None
             put("macro", "macro.yahoo.btc_gold_z52", z52, "z_score", "derived:252_matched_session_ratios", "DERIVED", yts, "tradfi_bday", "derived_btc_yahoo_gold")
 
+    # Option A #5 & #7: Yahoo equity breadth, 30d BTC-QQQ corr, AI infra basket, MSTR & IBIT/FBTC ETF proxy
+    m4_eq_keys = ("yf_ndx", "yf_qqq", "yf_qqqe", "yf_rsp", "yf_ibit", "yf_fbtc", "yf_mstr", "yf_nvda", "yf_crwv", "yf_orcl", "yf_nbis")
+    if raw_override is None or any(k in raw_override for k in m4_eq_keys):
+        def _dd_52w_and_ret(ser: list[tuple[int, float, float]], lookback_ret: int = 20) -> tuple[float | None, float | None, float | None, float | None]:
+            if not ser:
+                return None, None, None, None
+            ts_l = float(ser[-1][0])
+            c_l = ser[-1][1]
+            tail = ser[-252:]
+            hi = max(x[1] for x in tail)
+            dd = round(((c_l / hi) - 1.0) * 100.0, 2) if hi > 0.0 else None
+            ret = round(((c_l / ser[-(lookback_ret + 1)][1]) - 1.0) * 100.0, 2) if len(ser) >= lookback_ret + 1 and ser[-(lookback_ret + 1)][1] > 0.0 else None
+            return ts_l, round(c_l, 2), dd, ret
+
+        ndx_ser = _yahoo_ohlcv_series(raw.get("yf_ndx"))
+        ndx_ts, ndx_val, ndx_dd, ndx_20d = _dd_52w_and_ret(ndx_ser, 20)
+        put("macro", "macro.yahoo.ndx", ndx_val, "index_pts", "yahoo(yf_ndx).close", "OBSERVED", ndx_ts, "tradfi_bday", "yahoo_ndx")
+        put("macro", "macro.yahoo.ndx_dd_52w_pct", ndx_dd, "pct", "derived:yahoo(yf_ndx).dd_52w", "DERIVED", ndx_ts, "tradfi_bday", "yahoo_ndx")
+        put("macro", "macro.yahoo.ndx_chg_20d_pct", ndx_20d, "pct", "derived:yahoo(yf_ndx).chg_20d", "DERIVED", ndx_ts, "tradfi_bday", "yahoo_ndx")
+
+        qqqe_ts, _, qqqe_dd, _ = _dd_52w_and_ret(_yahoo_ohlcv_series(raw.get("yf_qqqe")), 20)
+        rsp_ts, _, rsp_dd, _ = _dd_52w_and_ret(_yahoo_ohlcv_series(raw.get("yf_rsp")), 20)
+        put("macro", "macro.yahoo.qqqe_dd_52w_pct", qqqe_dd, "pct", "derived:yahoo(yf_qqqe).dd_52w", "DERIVED", qqqe_ts, "tradfi_bday", "yahoo_qqqe")
+        put("macro", "macro.yahoo.rsp_dd_52w_pct", rsp_dd, "pct", "derived:yahoo(yf_rsp).dd_52w", "DERIVED", rsp_ts, "tradfi_bday", "yahoo_rsp")
+
+        qqq_ser = _yahoo_ohlcv_series(raw.get("yf_qqq"))
+        qqq_ts = float(qqq_ser[-1][0]) if qqq_ser else None
+        ab_q, aq = [], []
+        for dts, qv, _ in qqq_ser:
+            if dts in btc_by_day and qv > 0.0 and btc_by_day[dts] > 0.0:
+                ab_q.append(btc_by_day[dts])
+                aq.append(qv)
+        if len(ab_q) >= 31:
+            rb_q = [math.log(ab_q[i] / ab_q[i - 1]) for i in range(1, len(ab_q))][-30:]
+            rq = [math.log(aq[i] / aq[i - 1]) for i in range(1, len(aq))][-30:]
+            corr_qqq30 = pearson_corr(rb_q, rq)
+        else:
+            corr_qqq30 = None
+        put("macro", "macro.yahoo.btc_qqq_corr_30d", corr_qqq30, "ratio", "derived:30_matched_session_returns", "DERIVED", qqq_ts if corr_qqq30 is not None else None, "tradfi_bday", "btc_vs_qqq_30d")
+
+        # AI Infra Basket proxy (NVDA, CRWV, ORCL, NBIS)
+        ai_dds: list[float] = []
+        ai_r20s: list[float] = []
+        ai_ts_list: list[float] = []
+        ai_used: list[str] = []
+        for tk, rk in (("NVDA", "yf_nvda"), ("CRWV", "yf_crwv"), ("ORCL", "yf_orcl"), ("NBIS", "yf_nbis")):
+            t_ts, _, t_dd, t_r20 = _dd_52w_and_ret(_yahoo_ohlcv_series(raw.get(rk)), 20)
+            if t_dd is not None:
+                ai_dds.append(t_dd)
+                ai_used.append(tk)
+            if t_r20 is not None:
+                ai_r20s.append(t_r20)
+            if t_ts is not None:
+                ai_ts_list.append(t_ts)
+        ai_ts = min(ai_ts_list) if ai_ts_list else None
+        ai_note = [f"[PROXY] equal-weight basket ({','.join(ai_used) if ai_used else 'none'})"]
+        put("macro", "macro.yahoo.ai_infra_avg_dd_52w_pct", round(sum(ai_dds) / len(ai_dds), 2) if ai_dds else None, "pct", "derived:yahoo(ai_infra).avg_dd_52w", "ESTIMATED", ai_ts if ai_dds else None, "tradfi_bday", "yahoo_ai_infra_proxy", notes=ai_note)
+        put("macro", "macro.yahoo.ai_infra_avg_chg_20d_pct", round(sum(ai_r20s) / len(ai_r20s), 2) if ai_r20s else None, "pct", "derived:yahoo(ai_infra).avg_chg_20d", "ESTIMATED", ai_ts if ai_r20s else None, "tradfi_bday", "yahoo_ai_infra_proxy", notes=ai_note)
+
+        # MSTR drawdown & 30d lag vs BTC
+        mstr_ser = _yahoo_ohlcv_series(raw.get("yf_mstr"))
+        mstr_ts, _, mstr_dd, _ = _dd_52w_and_ret(mstr_ser, 30)
+        mstr_vs_btc_30d: float | None = None
+        m_aligned = [(dts, cv, btc_by_day[dts]) for dts, cv, _ in mstr_ser if dts in btc_by_day and cv > 0.0 and btc_by_day[dts] > 0.0]
+        if len(m_aligned) >= 31:
+            m_ret30 = (m_aligned[-1][1] / m_aligned[-31][1] - 1.0) * 100.0
+            b_ret30 = (m_aligned[-1][2] / m_aligned[-31][2] - 1.0) * 100.0
+            mstr_vs_btc_30d = round(m_ret30 - b_ret30, 2)
+        put("macro", "macro.yahoo.mstr_dd_52w_pct", mstr_dd, "pct", "derived:yahoo(yf_mstr).dd_52w", "DERIVED", mstr_ts, "tradfi_bday", "yahoo_mstr")
+        put("macro", "macro.yahoo.mstr_vs_btc_30d_pp", mstr_vs_btc_30d, "pp", "derived:yahoo(yf_mstr)_minus_btc_30d", "DERIVED", mstr_ts if mstr_vs_btc_30d is not None else None, "tradfi_bday", "yahoo_mstr")
+
+        # Option A #7: Fresh Yahoo ETF flow proxy (IBIT/FBTC 20d return + up/down volume ratio)
+        ibit_ser = _yahoo_ohlcv_series(raw.get("yf_ibit"))
+        fbtc_ser = _yahoo_ohlcv_series(raw.get("yf_fbtc"))
+        ibit_ts, _, _, ibit_20d = _dd_52w_and_ret(ibit_ser, 20)
+        fbtc_ts, _, _, fbtc_20d = _dd_52w_and_ret(fbtc_ser, 20)
+        up_vol = 0.0
+        dn_vol = 0.0
+        for s_etf in (ibit_ser, fbtc_ser):
+            if len(s_etf) >= 21:
+                sub = s_etf[-21:]
+                for idx in range(1, len(sub)):
+                    if sub[idx][1] > sub[idx - 1][1]:
+                        up_vol += sub[idx][2]
+                    elif sub[idx][1] < sub[idx - 1][1]:
+                        dn_vol += sub[idx][2]
+        ud_ratio = round(up_vol / dn_vol, 3) if dn_vol > 0.0 else None
+        etf_p_ts = min([x for x in (ibit_ts, fbtc_ts) if x is not None], default=None)
+        etf_p_note = ["[PROXY] Yahoo IBIT/FBTC price-volume fallback when exact daily USD ETF flows are stale or unavailable"]
+        put("flows", "flows.yahoo_proxy.ibit_chg_20d_pct", ibit_20d, "pct", "derived:yahoo(yf_ibit).chg_20d", "ESTIMATED", ibit_ts if ibit_20d is not None else None, "tradfi_bday", "yahoo_etf_proxy", notes=etf_p_note)
+        put("flows", "flows.yahoo_proxy.fbtc_chg_20d_pct", fbtc_20d, "pct", "derived:yahoo(yf_fbtc).chg_20d", "ESTIMATED", fbtc_ts if fbtc_20d is not None else None, "tradfi_bday", "yahoo_etf_proxy", notes=etf_p_note)
+        put("flows", "flows.yahoo_proxy.etf_proxy_up_down_vol_ratio_20d", ud_ratio, "ratio", "derived:yahoo(ibit_fbtc).up_down_vol_20d", "ESTIMATED", etf_p_ts if ud_ratio is not None else None, "tradfi_bday", "yahoo_etf_proxy", notes=etf_p_note)
+
     # --- Optional FRED CSV ---
     dfii_ts, dfii_v = _fred_csv_last(raw.get("fred_dfii10"))
     walcl_ts, walcl_v = _fred_csv_last(raw.get("fred_walcl"))
     tga_ts, tga_v = _fred_csv_last(raw.get("fred_tga"))
     rrp_ts, rrp_v = _fred_csv_last(raw.get("fred_rrp"))
-    hy_ts, hy_v = _fred_csv_last(raw.get("fred_hy"))
+    hy_ser = _fred_csv_series(raw.get("fred_hy"))
+    hy_ts, hy_v = hy_ser[-1] if hy_ser else (None, None)
+
+    def _fred_delta_days(ser: list[tuple[float, float]], days: int) -> float | None:
+        if len(ser) < 2:
+            return None
+        cur_t, cur_v = ser[-1]
+        cutoff = cur_t - days * 86400.0
+        prior = next(((t, v) for t, v in reversed(ser) if t <= cutoff), None)
+        if prior is None:
+            return None
+        return round(cur_v - prior[1], 2)
 
     walcl_b = round(walcl_v / 1000.0, 2) if walcl_v is not None else None  # Millions -> Billions
     tga_b = round(tga_v / 1000.0, 2) if tga_v is not None else None
@@ -277,6 +423,25 @@ def collect_onchain_macro(
     put("macro", "macro.fred.rrp_usd_b", rrp_b, "usd_b", "fred.RRPONTSYD", "OBSERVED", rrp_ts, "tradfi_bday", "fred_rrpontsyd")
     put("macro", "macro.fred.net_liquidity_usd_b", net_liq, "usd_b", "derived:WALCL-TGA-RRP", "DERIVED", net_liq_ts, "weekly", "fred_us_net_liquidity")
     put("macro", "macro.fred.hy_oas_pct", round(hy_v, 2) if hy_v is not None else None, "pct", "fred.BAMLH0A0HYM2", "OBSERVED", hy_ts, "tradfi_bday", "fred_hy_oas")
+    if raw_override is None or len(hy_ser) >= 2:
+        hy_14d = _fred_delta_days(hy_ser, 14)
+        hy_30d = _fred_delta_days(hy_ser, 30)
+        put("macro", "macro.fred.hy_oas_chg_14d_pp", hy_14d, "pp", "derived:fred.BAMLH0A0HYM2.chg_14d_pp", "DERIVED", hy_ts if hy_14d is not None else None, "tradfi_bday", "fred_hy_oas")
+        put("macro", "macro.fred.hy_oas_chg_30d_pp", hy_30d, "pp", "derived:fred.BAMLH0A0HYM2.chg_30d_pp", "DERIVED", hy_ts if hy_30d is not None else None, "tradfi_bday", "fred_hy_oas")
+
+    if raw_override is None or "fred_t10y2y" in raw_override:
+        yc_ts, yc_v = _fred_csv_last(raw.get("fred_t10y2y"))
+        put("macro", "macro.fred.yield_curve_10y2y_pct", round(yc_v, 2) if yc_v is not None else None, "pct", "fred.T10Y2Y", "OBSERVED", yc_ts, "tradfi_bday", "fred_t10y2y")
+    if raw_override is None or "fred_unrate" in raw_override:
+        ur_ser = _fred_csv_series(raw.get("fred_unrate"))
+        ur_ts, ur_v = ur_ser[-1] if ur_ser else (None, None)
+        put("macro", "macro.fred.unrate_pct", round(ur_v, 2) if ur_v is not None else None, "pct", "fred.UNRATE", "OBSERVED", ur_ts, "monthly", "fred_unrate")
+        ur_diff: float | None = None
+        if len(ur_ser) >= 12:
+            avg3 = sum(v for _, v in ur_ser[-3:]) / 3.0
+            low12 = min(v for _, v in ur_ser[-12:])
+            ur_diff = round(avg3 - low12, 2)
+        put("macro", "macro.fred.unrate_3m_vs_12m_low_pp", ur_diff, "pp", "derived:fred.UNRATE.sahm_proxy_pp", "DERIVED", ur_ts if ur_diff is not None else None, "monthly", "fred_unrate")
 
     # B4: Key-free FRED policy rates & inflation actuals (no consensus on free FRED CSV)
     ecb_ts, ecb_v = _fred_csv_last(raw.get("fred_ecbdfr"))
