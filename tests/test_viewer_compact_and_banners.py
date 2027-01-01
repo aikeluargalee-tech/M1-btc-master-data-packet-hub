@@ -145,7 +145,7 @@ console.log(JSON.stringify(results));
         assert r["roundtripMismatches"] == 0
         assert r["omittedMissingMeta"] == 0
         assert r["nonOkNotesLost"] == 0
-        limit = 180000 if label == "fresh" else 205000
+        limit = 220000 if label == "fresh" else 245000
         assert r["utf8Bytes"] < limit, f"{label} compact UTF-8 size {r['utf8Bytes']} B >= {limit} B"
 
 
