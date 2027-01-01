@@ -128,6 +128,9 @@ def collect_onchain_macro(
             "yf_vix": "https://query1.finance.yahoo.com/v8/finance/chart/%5EVIX?range=1mo&interval=1d",
             "yf_spx": "https://query1.finance.yahoo.com/v8/finance/chart/%5EGSPC?range=6mo&interval=1d",
             "yf_gold": "https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?range=2y&interval=1d",
+            "yf_nqf": "https://query1.finance.yahoo.com/v8/finance/chart/NQ%3DF?range=1mo&interval=1d",
+            "yf_jpy": "https://query1.finance.yahoo.com/v8/finance/chart/JPY%3DX?range=1mo&interval=1d",
+            "yf_cl": "https://query1.finance.yahoo.com/v8/finance/chart/CL%3DF?range=1mo&interval=1d",
             # Option A #5 & #7 (M4 contagion breadth, correlation, AI infra, MSTR & ETF proxies)
             "yf_ndx": "https://query1.finance.yahoo.com/v8/finance/chart/%5ENDX?range=1y&interval=1d",
             "yf_qqq": "https://query1.finance.yahoo.com/v8/finance/chart/QQQ?range=1y&interval=1d",
@@ -273,7 +276,12 @@ def collect_onchain_macro(
         ("yf_vix", "vix", "index_pts", "yahoo_vix"),
         ("yf_spx", "spx", "index_pts", "yahoo_spx"),
         ("yf_gold", "gold_usd", "USD", "yahoo_gold"),
+        ("yf_nqf", "nq_fut", "index_pts", "yahoo_nq_fut"),
+        ("yf_jpy", "usdjpy", "fx_rate", "yahoo_usdjpy"),
+        ("yf_cl", "wti_oil_usd", "USD", "yahoo_wti_oil"),
     ):
+        if raw_override is not None and rkey in ("yf_nqf", "yf_jpy", "yf_cl") and rkey not in raw_override:
+            continue
         series, _ = _yahoo_series(raw.get(rkey))
         yts = float(series[-1][0]) if series else None
         yval = round(series[-1][1], 2) if series else None

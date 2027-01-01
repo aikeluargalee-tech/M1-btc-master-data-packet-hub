@@ -306,3 +306,26 @@ def test_audit_fix6_viewer_copy_packet_includes_option_a_keys() -> None:
         "derivs.deribit.opt_gamma_flip_usd",
     ):
         assert f'"{key}"' in html, f"Missing {key} in index.html formatAiDataPacket"
+
+
+def test_p08_macro_tickers_nq_usdjpy_wti_oil(primary_bundle: dict[str, Any]) -> None:
+    b = copy.deepcopy(primary_bundle)
+    day_now = (int(NOW_TS) // 86400) * 86400
+    start_ts = day_now - 9 * 86400
+    b["onchain_macro"]["yf_nqf"] = _yahoo_chart(start_ts, [27000.0 + i * 50.0 for i in range(10)])
+    b["onchain_macro"]["yf_jpy"] = _yahoo_chart(start_ts, [160.0 + i * 0.2 for i in range(10)])
+    b["onchain_macro"]["yf_cl"] = _yahoo_chart(start_ts, [78.0 + i * 0.3 for i in range(10)])
+
+    pkt = _build_from_bundle(b)
+    mc = pkt["sections"]["macro"]
+    assert mc["macro.yahoo.nq_fut"]["value"] == 27450.0
+    assert mc["macro.yahoo.nq_fut_chg_5d_pct"]["status"] == "OK"
+    assert mc["macro.yahoo.usdjpy"]["value"] == 161.8
+    assert mc["macro.yahoo.usdjpy_chg_5d_pct"]["status"] == "OK"
+    assert mc["macro.yahoo.wti_oil_usd"]["value"] == 80.7
+    assert mc["macro.yahoo.wti_oil_usd_chg_5d_pct"]["status"] == "OK"
+    assert scan_packet_neutrality(pkt) == []
+
+    # Omitting optional keys in raw_override must stay clean (backward compatible)
+    pkt_base = _build_from_bundle(primary_bundle)
+    assert "macro.yahoo.nq_fut" not in pkt_base["sections"]["macro"]
