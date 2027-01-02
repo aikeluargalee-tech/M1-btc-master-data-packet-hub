@@ -30,7 +30,16 @@ jobs:
         run: python -m pytest -v
 
       - name: Build master_packet_v1.json directly from primary public endpoints
-        run: python -m btc_packet_hub build --out data/master_packet_v1.json
+        # Hard wall-clock cap + one retry: a stalled upstream endpoint must not burn the whole 10-min job.
+        timeout-minutes: 8
+        run: |
+          for attempt in 1 2; do
+            if timeout 200 python -m btc_packet_hub build --out data/master_packet_v1.json; then
+              exit 0
+            fi
+            echo "build attempt $attempt failed or exceeded 200s; retrying"
+          done
+          exit 1
 
       - name: Validate generated packet
         run: python -m btc_packet_hub validate data/master_packet_v1.json
